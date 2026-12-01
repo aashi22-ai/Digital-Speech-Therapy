@@ -421,7 +421,7 @@ export default function ExercisePage() {
           {/* Dialogue Prompt (If conversation practice) */}
           {exercise.dialoguePrompt && (
             <div className="bg-amber-50/70 border-2 border-amber-200 rounded-3xl p-4 flex items-center gap-3">
-              <span className="text-2xl">🦉</span>
+              <span className="text-2xl">🐧</span>
               <div className="flex-1">
                 <p className="text-[11px] font-black uppercase text-duo-orange tracking-wider">
                   Partner asks:
@@ -429,7 +429,7 @@ export default function ExercisePage() {
                 <p className="text-base font-black text-duo-dark">{exercise.dialoguePrompt}</p>
               </div>
               <button
-                onClick={() => handleListen(false, exercise.dialoguePrompt.replace(/^[a-zA-Z]+:\s*/, ""))}
+                onClick={() => handleListen(false, exercise.dialoguePrompt.replace(/^[^:]+:\s*/, ""))}
                 className="p-2 rounded-xl bg-white border border-amber-200 text-duo-orange hover:bg-amber-100 transition"
                 title="Listen to prompt"
               >

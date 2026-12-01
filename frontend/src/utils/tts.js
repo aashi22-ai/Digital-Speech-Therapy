@@ -1,9 +1,20 @@
 /**
- * Robust cross-browser Text-To-Speech helper supporting Hindi (hi-IN), Spanish, French, German, English.
- * Falls back gracefully to Google Translate TTS audio if the OS lacks a native voice for a language (very common for Hindi on Windows/Linux).
+ * Cross-browser Text-To-Speech helper supporting Hindi (hi-IN), Spanish, French, German, and English.
+ * Uses the backend `/api/tts` audio proxy first so browsers without local Hindi voices (or Referer restrictions)
+ * play clear, native pronunciation reliably across desktop & mobile, with Web Speech API as secondary fallback.
  */
-export function speakText(text, language = "en", slow = false) {
-  if (!text) return;
+
+let activeAudio = null;
+
+function getApiBase() {
+  const rawBase = import.meta.env.VITE_API_URL || "/api";
+  if (rawBase.endsWith("/api")) return rawBase;
+  if (rawBase.startsWith("http")) return `${rawBase.replace(/\/+$/, "")}/api`;
+  return rawBase;
+}
+
+function speakViaWebSpeech(text, language = "en", slow = false) {
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
 
   const langCodeMap = {
     en: "en-US",
@@ -18,39 +29,11 @@ export function speakText(text, language = "en", slow = false) {
   const bcp47 = langCodeMap[language] || "en-US";
   const baseLang = bcp47.split("-")[0];
 
-  const playCloudFallback = () => {
-    try {
-      const encoded = encodeURIComponent(text.slice(0, 200));
-      const ttsspeed = slow ? 0.3 : 0.9;
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encoded}&tl=${baseLang}&client=tw-ob&ttsspeed=${ttsspeed}`;
-      const audio = new Audio(url);
-      audio.playbackRate = slow ? 0.8 : 1.0;
-      audio.play().catch((err) => {
-        console.warn("TTS cloud audio fallback blocked or unavailable:", err);
-      });
-    } catch (e) {
-      console.warn("TTS fallback error:", e);
-    }
-  };
-
-  if (typeof window === "undefined" || !window.speechSynthesis) {
-    playCloudFallback();
-    return;
-  }
-
   window.speechSynthesis.cancel();
   const voices = window.speechSynthesis.getVoices();
-
-  // Check if an explicit voice exists for the target language (especially critical for Hindi hi-IN)
   const matchingVoice =
     voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase()) ||
     voices.find((v) => v.lang.toLowerCase().startsWith(baseLang.toLowerCase()));
-
-  if (voices.length > 0 && !matchingVoice) {
-    // OS has no voice installed for this language -> immediately use cloud TTS audio
-    playCloudFallback();
-    return;
-  }
 
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = bcp47;
@@ -58,21 +41,51 @@ export function speakText(text, language = "en", slow = false) {
     utterance.voice = matchingVoice;
   }
   utterance.rate = slow ? 0.65 : 0.95;
-
-  utterance.onerror = () => {
-    playCloudFallback();
-  };
-
-  // Trigger cloud fallback if speechSynthesis stalls silently (common for missing Hindi packs)
-  let started = false;
-  utterance.onstart = () => {
-    started = true;
-  };
-  setTimeout(() => {
-    if (!started && window.speechSynthesis && !window.speechSynthesis.speaking) {
-      playCloudFallback();
-    }
-  }, 600);
-
   window.speechSynthesis.speak(utterance);
+}
+
+export function speakText(text, language = "en", slow = false) {
+  if (!text) return;
+
+  // Stop any ongoing audio or browser speech
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch {}
+    activeAudio = null;
+  }
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+  }
+
+  const baseLang = (language || "en").split("-")[0].toLowerCase();
+  const ttsUrl = `${getApiBase()}/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(
+    baseLang
+  )}&slow=${slow ? "true" : "false"}`;
+
+  try {
+    const audio = new Audio(ttsUrl);
+    activeAudio = audio;
+
+    let fellBack = false;
+    const triggerFallback = () => {
+      if (fellBack) return;
+      fellBack = true;
+      speakViaWebSpeech(text, baseLang, slow);
+    };
+
+    audio.onerror = triggerFallback;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch((err) => {
+        console.warn("Backend TTS audio play rejected, using Web Speech fallback:", err?.message);
+        triggerFallback();
+      });
+    }
+  } catch (err) {
+    speakViaWebSpeech(text, baseLang, slow);
+  }
 }
