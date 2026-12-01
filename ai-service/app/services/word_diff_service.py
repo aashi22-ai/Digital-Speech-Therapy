@@ -3,8 +3,9 @@ import re
 
 
 def _tokenize(text: str) -> list:
-    """Lowercase, strip punctuation, split into words."""
-    cleaned = re.sub(r"[^\w\s]", "", text.lower())
+    """Lowercase, strip punctuation including Devanagari danda, split into words."""
+    cleaned = (text or "").lower().replace("।", " ").replace("॥", " ")
+    cleaned = re.sub(r"[^\w\s\u0900-\u097F]", "", cleaned)
     return cleaned.split()
 
 

@@ -19,6 +19,7 @@ You are given a deterministic word-by-word comparison showing exactly which targ
 IMPORTANT RULES:
 - If the user said nothing, transcript is empty, or no words matched, award pronunciation_score: 0 and fluency_score: 0.
 - These are brief pronunciation exercises designed to take 3 to 10 seconds.
+- Support all languages (English, Spanish, French, German, and Hindi). For Hindi exercises, recognize and reward both Devanagari script and phonetic transliterated matches.
 - NEVER ask the user to speak longer or record for 30, 40, or 60 seconds.
 - Give accurate pronunciation and fluency scores (0-100) reflecting how well the spoken words matched the target text.
 - If all target words were said clearly and accurately, award 90-100.
@@ -39,8 +40,8 @@ def _generate_fallback_feedback(transcript: str, target_text: str, diff_summary:
     when the Gemini API is unreachable or times out, ensuring the user is never
     blocked by an error.
     """
-    target_words = [w.strip(".,!?;:\"'()").lower() for w in target_text.split() if w.strip()]
-    said_words = [w.strip(".,!?;:\"'()").lower() for w in transcript.split() if w.strip()]
+    target_words = [w.strip(".,!?;:\"'()।॥").lower() for w in target_text.split() if w.strip()]
+    said_words = [w.strip(".,!?;:\"'()।॥").lower() for w in transcript.split() if w.strip()]
 
     # If user did not speak anything or transcript is empty:
     if not said_words or not transcript.strip():

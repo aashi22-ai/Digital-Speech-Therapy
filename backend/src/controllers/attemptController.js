@@ -154,6 +154,7 @@ const createAttempt = asyncHandler(async (req, res) => {
       hearts: progress.hearts,
       gems: progress.gems,
       completedCount: progress.completedExercises.length,
+      completedExercises: progress.completedExercises,
     },
   });
 });

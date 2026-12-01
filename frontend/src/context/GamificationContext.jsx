@@ -33,46 +33,48 @@ export function GamificationProvider({ children }) {
     claimed: [],
   });
 
+  const syncProgress = async () => {
+    if (!user) return;
+    try {
+      const res = await api.get(`/progress/${user._id}`);
+      const data = res.data;
+      if (data) {
+        if (typeof data.xp === "number") setXp(data.xp);
+        if (typeof data.weeklyXp === "number") setWeeklyXp(data.weeklyXp);
+        if (typeof data.streak === "number") setStreak(data.streak);
+        if (typeof data.hearts === "number") setHearts(data.hearts);
+        if (typeof data.gems === "number") setGems(data.gems);
+        if (data.league) setLeague(data.league);
+        if (Array.isArray(data.completedExercises)) {
+          setCompletedExercises(data.completedExercises.map((e) => (e._id ? e._id : e)));
+        }
+        if (Array.isArray(data.unlockedChests)) {
+          setUnlockedChests(data.unlockedChests);
+        }
+      }
+    } catch {
+      // Fallback to local storage if network or offline
+      const local = localStorage.getItem(`duo_prog_${user._id}`);
+      if (local) {
+        try {
+          const parsed = JSON.parse(local);
+          setXp(parsed.xp || 0);
+          setStreak(parsed.streak || 1);
+          setHearts(parsed.hearts ?? 5);
+          setGems(parsed.gems || 150);
+          setCompletedExercises(parsed.completedExercises || []);
+          setUnlockedChests(parsed.unlockedChests || []);
+        } catch (e) {
+          // ignore
+        }
+      }
+    }
+  };
+
   // Load progress from backend whenever user is authenticated
   useEffect(() => {
     if (!user) return;
-
-    api
-      .get(`/progress/${user._id}`)
-      .then((res) => {
-        const data = res.data;
-        if (data) {
-          if (typeof data.xp === "number") setXp(data.xp);
-          if (typeof data.weeklyXp === "number") setWeeklyXp(data.weeklyXp);
-          if (typeof data.streak === "number") setStreak(data.streak);
-          if (typeof data.hearts === "number") setHearts(data.hearts);
-          if (typeof data.gems === "number") setGems(data.gems);
-          if (data.league) setLeague(data.league);
-          if (Array.isArray(data.completedExercises)) {
-            setCompletedExercises(data.completedExercises.map((e) => (e._id ? e._id : e)));
-          }
-          if (Array.isArray(data.unlockedChests)) {
-            setUnlockedChests(data.unlockedChests);
-          }
-        }
-      })
-      .catch(() => {
-        // Fallback to local storage if network or offline
-        const local = localStorage.getItem(`duo_prog_${user._id}`);
-        if (local) {
-          try {
-            const parsed = JSON.parse(local);
-            setXp(parsed.xp || 0);
-            setStreak(parsed.streak || 1);
-            setHearts(parsed.hearts ?? 5);
-            setGems(parsed.gems || 150);
-            setCompletedExercises(parsed.completedExercises || []);
-            setUnlockedChests(parsed.unlockedChests || []);
-          } catch (e) {
-            // ignore
-          }
-        }
-      });
+    syncProgress();
 
     // Load daily quests
     const questData = localStorage.getItem(`duo_quests_${user._id}`);
@@ -104,6 +106,7 @@ export function GamificationProvider({ children }) {
     pronunciationScore = 80,
     fluencyScore = 80,
     exerciseId,
+    serverCompletedExercises,
   }) => {
     const combined = (pronunciationScore + fluencyScore) / 2;
     setXp((prev) => prev + xpEarned);
@@ -120,10 +123,12 @@ export function GamificationProvider({ children }) {
     const gemBonus = combined >= 80 ? 15 : 5;
     setGems((prev) => prev + gemBonus);
 
-    // Mark exercise completed if score >= 60
-    if (exerciseId && combined >= 60) {
+    // Mark exercise completed immediately when backend confirms or score >= 60
+    if (Array.isArray(serverCompletedExercises) && serverCompletedExercises.length > 0) {
+      setCompletedExercises(serverCompletedExercises.map((e) => (e._id ? e._id : e)));
+    } else if (exerciseId && combined >= 60) {
       setCompletedExercises((prev) => {
-        if (!prev.includes(exerciseId)) {
+        if (!prev.some((cId) => cId?.toString() === exerciseId.toString())) {
           return [...prev, exerciseId];
         }
         return prev;
@@ -238,6 +243,7 @@ export function GamificationProvider({ children }) {
         soundActive,
         toggleSound,
         applyAttemptReward,
+        syncProgress,
         refillHearts,
         claimChest,
         buyShopItem,

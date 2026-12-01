@@ -15,6 +15,7 @@ import {
 import confetti from "canvas-confetti";
 import { useGamification } from "../../context/GamificationContext";
 import { playClickSound } from "../../utils/soundEffects";
+import { speakText } from "../../utils/tts";
 import DuoMascot from "../mascot/DuoMascot";
 
 export default function LearningPath({ exercises = [], currentLanguage = "en" }) {
@@ -26,13 +27,7 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
 
   // Play pronunciation sample inside guidebook
   const handleGuidebookSpeak = (text, lang) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const utt = new SpeechSynthesisUtterance(text);
-    const langMap = { en: "en-US", es: "es-ES", fr: "fr-FR", de: "de-DE", hi: "hi-IN" };
-    utt.lang = langMap[lang || currentLanguage] || "en-US";
-    utt.rate = 0.85;
-    window.speechSynthesis.speak(utt);
+    speakText(text, lang || currentLanguage, false);
   };
 
   // Structured Duo Speech Units & Language Tutorials
@@ -265,7 +260,7 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
                       }}
                       className={`relative w-16 h-16 sm:w-18 sm:h-18 rounded-full flex items-center justify-center transition-all border-b-6 active:border-b-0 active:translate-y-2 select-none shadow-md ${
                         completed
-                          ? "bg-amber-400 border-amber-600 text-slate-900 hover:brightness-105"
+                          ? "bg-emerald-500 border-emerald-700 text-white hover:brightness-105 shadow-emerald-200"
                           : isCurrent
                           ? "bg-duo-yellow border-duo-yellow-dark text-slate-900 ring-8 ring-duo-yellow/30 animate-pulse-glow hover:brightness-105"
                           : "bg-duo-yellow border-duo-yellow-dark text-slate-900 hover:brightness-105"

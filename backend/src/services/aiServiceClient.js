@@ -43,17 +43,16 @@ const analyzeSpeech = async (transcript, targetText, language) => {
   } catch (err) {
     console.warn("AI service analyze call failed, using deterministic scoring fallback:", err.message);
 
-    // Deterministic fallback using word comparison
-    const targetWords = targetText
-      .toLowerCase()
-      .replace(/[^\w\s]/g, "")
-      .split(/\s+/)
-      .filter(Boolean);
-    const saidWords = (transcript || "")
-      .toLowerCase()
-      .replace(/[^\w\s]/g, "")
-      .split(/\s+/)
-      .filter(Boolean);
+    // Unicode-aware word comparison supporting Hindi (Devanagari \p{L}\p{M}), Spanish, French, German
+    const cleanWords = (txt) =>
+      (txt || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, "")
+        .split(/\s+/)
+        .filter(Boolean);
+
+    const targetWords = cleanWords(targetText);
+    const saidWords = cleanWords(transcript);
 
     let matchCount = 0;
     const wordDiff = targetWords.map((tw) => {

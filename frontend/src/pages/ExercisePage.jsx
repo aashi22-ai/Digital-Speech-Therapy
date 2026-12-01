@@ -26,6 +26,7 @@ import {
 } from "../utils/soundEffects";
 import DuoMascot from "../components/mascot/DuoMascot";
 import WordDiffDisplay from "../components/progress/WordDiffDisplay";
+import { speakText } from "../utils/tts";
 
 const MAX_RECORDING_SECONDS = 10;
 const MIN_RECORDING_SECONDS = 1;
@@ -98,27 +99,11 @@ export default function ExercisePage() {
     }
   };
 
-  // Text-To-Speech (Native Pronunciation Listen)
+  // Text-To-Speech (Native Pronunciation Listen with Hindi & multi-language cloud fallback)
   const handleListen = (slow = false, textToSpeak = null) => {
-    if (!exercise || typeof window === "undefined" || !window.speechSynthesis) return;
+    if (!exercise) return;
     playClickSound();
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(textToSpeak || exercise.targetText);
-
-    const langCodeMap = {
-      en: "en-US",
-      es: "es-ES",
-      fr: "fr-FR",
-      de: "de-DE",
-      hi: "hi-IN",
-      it: "it-IT",
-      ja: "ja-JP",
-    };
-    utterance.lang = langCodeMap[exercise.language] || "en-US";
-    utterance.rate = slow ? 0.65 : 0.95;
-
-    window.speechSynthesis.speak(utterance);
+    speakText(textToSpeak || exercise.targetText, exercise.language, slow);
   };
 
   // Start Voice Recording with Live Waveform Meter & 10s auto-stop
@@ -307,12 +292,13 @@ export default function ExercisePage() {
       const combined = (pScore + fScore) / 2;
 
       // Apply Gamification Reward
-      const xpEarned = combined >= 90 ? 25 : combined >= 75 ? 15 : 10;
+      const xpEarned = result.gamification?.xpEarned ?? (combined >= 90 ? 25 : combined >= 75 ? 15 : 10);
       applyAttemptReward({
         xpEarned,
         pronunciationScore: pScore,
         fluencyScore: fScore,
         exerciseId: id,
+        serverCompletedExercises: result.gamification?.completedExercises,
       });
 
       if (combined >= 70) {

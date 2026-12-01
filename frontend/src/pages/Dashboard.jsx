@@ -19,7 +19,7 @@ import DuoMascot from "../components/mascot/DuoMascot";
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const { streak, dailyQuests, league } = useGamification();
+  const { streak, dailyQuests, league, syncProgress } = useGamification();
 
   const [exercises, setExercises] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -32,6 +32,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!user) return;
     setLoading(true);
+    syncProgress();
 
     Promise.all([getExercises(), getCategories(), getLanguages()])
       .then(([exercisesData, categoriesData, languagesData]) => {
