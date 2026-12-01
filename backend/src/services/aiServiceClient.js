@@ -2,27 +2,46 @@ const axios = require("axios");
 const fs = require("fs");
 const FormData = require("form-data");
 
-let rawAiUrl = process.env.AI_SERVICE_URL || "http://localhost:8000";
+let rawAiUrl =
+  process.env.AI_SERVICE_URL ||
+  (process.env.RENDER ? "https://digital-speech-therapy-ai.onrender.com" : "http://localhost:8000");
 if (rawAiUrl && !rawAiUrl.startsWith("http://") && !rawAiUrl.startsWith("https://")) {
   rawAiUrl = `https://${rawAiUrl}`;
 }
 const AI_SERVICE_URL = rawAiUrl.replace(/\/+$/, "");
 
-const transcribeAudio = async (audioFilePath, language) => {
-  const form = new FormData();
-  form.append("file", fs.createReadStream(audioFilePath));
-  if (language) form.append("language", language);
+const warmupAiService = () => {
+  axios.get(`${AI_SERVICE_URL}/ai/health`, { timeout: 25000 }).catch(() => {});
+};
 
-  try {
+const transcribeAudio = async (audioFilePath, language) => {
+  const attemptTranscribe = async () => {
+    const form = new FormData();
+    form.append("file", fs.createReadStream(audioFilePath));
+    if (language) form.append("language", language);
+
     const response = await axios.post(`${AI_SERVICE_URL}/ai/transcribe`, form, {
       headers: form.getHeaders(),
       maxBodyLength: Infinity,
-      timeout: 25000,
+      timeout: 55000,
     });
-
     return response.data.transcript || "";
+  };
+
+  try {
+    return await attemptTranscribe();
   } catch (err) {
-    console.error("Transcription error from AI service:", err.message);
+    const status = err.response?.status;
+    if (!status || status >= 500) {
+      console.warn("First AI transcription attempt failed (%s), retrying once...", err.message);
+      try {
+        return await attemptTranscribe();
+      } catch (retryErr) {
+        console.error("Transcription retry error from AI service:", retryErr.message);
+      }
+    } else {
+      console.error("Transcription error from AI service:", err.message);
+    }
     throw new Error("Could not transcribe speech. Please ensure the AI service is running.");
   }
 };
@@ -88,4 +107,4 @@ const analyzeSpeech = async (transcript, targetText, language) => {
   }
 };
 
-module.exports = { transcribeAudio, analyzeSpeech };
+module.exports = { transcribeAudio, analyzeSpeech, warmupAiService };

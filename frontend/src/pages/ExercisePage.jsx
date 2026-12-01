@@ -17,6 +17,7 @@ import {
 import confetti from "canvas-confetti";
 import { getExerciseById } from "../services/exerciseService";
 import { submitAttempt } from "../services/attemptService";
+import api from "../services/api";
 import { useGamification } from "../context/GamificationContext";
 import {
   playSuccessSound,
@@ -26,7 +27,7 @@ import {
 } from "../utils/soundEffects";
 import DuoMascot from "../components/mascot/DuoMascot";
 import WordDiffDisplay from "../components/progress/WordDiffDisplay";
-import { speakText } from "../utils/tts";
+import { speakText, prefetchSpeech, stopSpeech } from "../utils/tts";
 
 const MAX_RECORDING_SECONDS = 10;
 const MIN_RECORDING_SECONDS = 1;
@@ -53,6 +54,7 @@ export default function ExercisePage() {
   const [showExitModal, setShowExitModal] = useState(false);
   const [showNoHeartsModal, setShowNoHeartsModal] = useState(false);
   const [showTutorialHint, setShowTutorialHint] = useState(false);
+  const [speakingMode, setSpeakingMode] = useState(null); // "normal" | "slow" | null
 
   // Refs to avoid stale closures
   const mediaRecorderRef = useRef(null);
@@ -69,9 +71,15 @@ export default function ExercisePage() {
   useEffect(() => {
     setLoading(true);
     setError("");
+    // Non-blocking wakeup ping so AI service is ready before user hits Record
+    api.get("/health?warmup=1").catch(() => {});
+
     getExerciseById(id)
       .then((data) => {
         setExercise(data);
+        if (data?.targetText) {
+          prefetchSpeech(data.targetText, data.language);
+        }
       })
       .catch((err) => {
         setError(err.response?.data?.message || "Could not load this speech exercise.");
@@ -79,6 +87,7 @@ export default function ExercisePage() {
       .finally(() => setLoading(false));
 
     return () => {
+      stopSpeech();
       cleanUpAudio();
     };
   }, [id]);
@@ -99,15 +108,22 @@ export default function ExercisePage() {
     }
   };
 
-  // Text-To-Speech (Native Pronunciation Listen with Hindi & multi-language cloud fallback)
+  // Text-To-Speech (Pre-fetched backend audio proxy with Web Speech fallback)
   const handleListen = (slow = false, textToSpeak = null) => {
     if (!exercise) return;
     playClickSound();
-    speakText(textToSpeak || exercise.targetText, exercise.language, slow);
+    const mode = slow ? "slow" : "normal";
+    speakText(textToSpeak || exercise.targetText, exercise.language, slow, {
+      onLoading: () => setSpeakingMode(mode),
+      onStart: () => setSpeakingMode(mode),
+      onEnd: () => setSpeakingMode(null),
+    });
   };
 
   // Start Voice Recording with Live Waveform Meter & 10s auto-stop
   const handleStartRecording = async () => {
+    stopSpeech();
+    setSpeakingMode(null);
     if (hearts <= 0) {
       setShowNoHeartsModal(true);
       return;
@@ -122,8 +138,8 @@ export default function ExercisePage() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
+          echoCancellation: true,
+          noiseSuppression: true,
           autoGainControl: true,
         },
       });
@@ -449,21 +465,27 @@ export default function ExercisePage() {
               {/* Audio Listen Buttons */}
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => handleListen(false)}
-                  className="btn-duo-blue py-1.5 px-3 rounded-xl text-xs flex items-center gap-1.5"
+                  className={`btn-duo-blue py-1.5 px-3 rounded-xl text-xs flex items-center gap-1.5 ${
+                    speakingMode === "normal" ? "ring-4 ring-duo-blue/30 animate-pulse" : ""
+                  }`}
                   title="Listen at normal speed"
                 >
                   <Volume2 className="w-4 h-4" />
-                  <span>Listen</span>
+                  <span>{speakingMode === "normal" ? "Playing..." : "Listen"}</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => handleListen(true)}
-                  className="btn-duo-gray py-1.5 px-3 rounded-xl text-xs flex items-center gap-1.5"
+                  className={`btn-duo-gray py-1.5 px-3 rounded-xl text-xs flex items-center gap-1.5 ${
+                    speakingMode === "slow" ? "ring-4 ring-duo-yellow/40 bg-yellow-50 animate-pulse" : ""
+                  }`}
                   title="Listen slowly (Turtle speed for phonemes)"
                 >
                   <span className="text-base">🐢</span>
-                  <span>Slow</span>
+                  <span>{speakingMode === "slow" ? "Playing..." : "Slow"}</span>
                 </button>
 
                 <span className="text-[10px] font-bold text-slate-400 ml-auto">
@@ -607,6 +629,16 @@ export default function ExercisePage() {
                     Pronunciation: {resultData.score?.pronunciationScore ?? 0}% · Fluency:{" "}
                     {resultData.score?.fluencyScore ?? 0}%
                   </p>
+                  {resultData.attempt?.transcript && (
+                    <p className="text-xs text-slate-600 font-semibold mt-0.5">
+                      Heard: "{resultData.attempt.transcript}"
+                    </p>
+                  )}
+                  {resultData.score?.aiFeedback && (
+                    <p className="text-xs text-slate-700 font-medium mt-0.5">
+                      {resultData.score.aiFeedback}
+                    </p>
+                  )}
                 </div>
               </div>
 

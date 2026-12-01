@@ -1,10 +1,18 @@
 /**
  * Cross-browser Text-To-Speech helper supporting Hindi (hi-IN), Spanish, French, German, and English.
- * Uses the backend `/api/tts` audio proxy first so browsers without local Hindi voices (or Referer restrictions)
- * play clear, native pronunciation reliably across desktop & mobile, with Web Speech API as secondary fallback.
+ * Pre-fetches MP3 streams from `/api/tts` into in-memory Blob URLs for instant playback
+ * and falls back cleanly to the browser's Web Speech API if offline or blocked.
  */
 
 let activeAudio = null;
+const blobCache = new Map();
+const inflightFetches = new Map();
+
+if (typeof window !== "undefined" && window.speechSynthesis) {
+  try {
+    window.speechSynthesis.getVoices();
+  } catch {}
+}
 
 function getApiBase() {
   const rawBase = import.meta.env.VITE_API_URL || "/api";
@@ -13,8 +21,47 @@ function getApiBase() {
   return rawBase;
 }
 
-function speakViaWebSpeech(text, language = "en", slow = false) {
-  if (typeof window === "undefined" || !window.speechSynthesis) return;
+function buildTtsUrl(text, language = "en", slow = false) {
+  const baseLang = (language || "en").split("-")[0].toLowerCase();
+  return `${getApiBase()}/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(
+    baseLang
+  )}&slow=${slow ? "true" : "false"}`;
+}
+
+export function prefetchSpeech(text, language = "en") {
+  if (!text || typeof fetch === "undefined") return;
+  const baseLang = (language || "en").split("-")[0].toLowerCase();
+
+  [false, true].forEach((slow) => {
+    const key = `${baseLang}:${slow}:${text}`;
+    if (blobCache.has(key) || inflightFetches.has(key)) return;
+
+    const url = buildTtsUrl(text, baseLang, slow);
+    const p = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => {
+        if (blob && blob.size > 100) {
+          const objUrl = URL.createObjectURL(blob);
+          blobCache.set(key, objUrl);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        inflightFetches.delete(key);
+      });
+
+    inflightFetches.set(key, p);
+  });
+}
+
+function speakViaWebSpeech(text, language = "en", slow = false, callbacks = {}) {
+  if (typeof window === "undefined" || !window.speechSynthesis) {
+    callbacks?.onEnd?.();
+    return;
+  }
 
   const langCodeMap = {
     en: "en-US",
@@ -41,13 +88,15 @@ function speakViaWebSpeech(text, language = "en", slow = false) {
     utterance.voice = matchingVoice;
   }
   utterance.rate = slow ? 0.65 : 0.95;
+
+  utterance.onstart = () => callbacks?.onStart?.();
+  utterance.onend = () => callbacks?.onEnd?.();
+  utterance.onerror = () => callbacks?.onEnd?.();
+
   window.speechSynthesis.speak(utterance);
 }
 
-export function speakText(text, language = "en", slow = false) {
-  if (!text) return;
-
-  // Stop any ongoing audio or browser speech
+export function stopSpeech() {
   if (activeAudio) {
     try {
       activeAudio.pause();
@@ -60,32 +109,44 @@ export function speakText(text, language = "en", slow = false) {
       window.speechSynthesis.cancel();
     } catch {}
   }
+}
+
+export function speakText(text, language = "en", slow = false, callbacks = {}) {
+  if (!text) return;
+  stopSpeech();
 
   const baseLang = (language || "en").split("-")[0].toLowerCase();
-  const ttsUrl = `${getApiBase()}/tts?text=${encodeURIComponent(text)}&lang=${encodeURIComponent(
-    baseLang
-  )}&slow=${slow ? "true" : "false"}`;
+  const key = `${baseLang}:${Boolean(slow)}:${text}`;
+  const audioSrc = blobCache.get(key) || buildTtsUrl(text, baseLang, slow);
 
   try {
-    const audio = new Audio(ttsUrl);
+    const audio = new Audio(audioSrc);
     activeAudio = audio;
+    callbacks?.onLoading?.();
 
     let fellBack = false;
     const triggerFallback = () => {
       if (fellBack) return;
       fellBack = true;
-      speakViaWebSpeech(text, baseLang, slow);
+      if (activeAudio === audio) activeAudio = null;
+      speakViaWebSpeech(text, baseLang, slow, callbacks);
     };
 
+    audio.onplaying = () => callbacks?.onStart?.();
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+      callbacks?.onEnd?.();
+    };
     audio.onerror = triggerFallback;
+
     const playPromise = audio.play();
     if (playPromise && typeof playPromise.catch === "function") {
       playPromise.catch((err) => {
-        console.warn("Backend TTS audio play rejected, using Web Speech fallback:", err?.message);
+        console.warn("TTS audio play failed, using Web Speech fallback:", err?.message);
         triggerFallback();
       });
     }
-  } catch (err) {
-    speakViaWebSpeech(text, baseLang, slow);
+  } catch {
+    speakViaWebSpeech(text, baseLang, slow, callbacks);
   }
 }

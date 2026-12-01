@@ -4,12 +4,17 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 
+const { warmupAiService } = require("./services/aiServiceClient");
+
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {
+  if (req.query.warmup === "1" || req.query.warmup === "true") {
+    warmupAiService();
+  }
   res.status(200).json({
     status: "ok",
     service: "backend",

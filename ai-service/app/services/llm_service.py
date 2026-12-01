@@ -122,15 +122,28 @@ def _call_gemini_api(transcript: str, target_text: str, language: str, diff_summ
     )
 
     client = genai.Client(api_key=config.GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model=config.GEMINI_MODEL,
-        contents=user_message,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            max_output_tokens=1024,
-        ),
-    )
+    models_to_try = list(dict.fromkeys([config.GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3.8-flash"]))
+    response = None
+    last_err = None
+
+    for model_name in models_to_try:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=user_message,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    max_output_tokens=1024,
+                ),
+            )
+            break
+        except Exception as e:
+            last_err = e
+            continue
+
+    if response is None:
+        raise last_err or RuntimeError("All Gemini feedback models unavailable")
 
     raw_text = (response.text or "").strip()
     cleaned = re.sub(r"^```(?:json)?|```$", "", raw_text, flags=re.MULTILINE).strip()
