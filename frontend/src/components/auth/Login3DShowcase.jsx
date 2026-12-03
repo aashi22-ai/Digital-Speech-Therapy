@@ -88,9 +88,9 @@ export default function Login3DShowcase() {
         </div>
 
         {/* Interactive 3D Perspective Stage */}
-        <div className="perspective-stage hidden sm:flex items-center justify-center py-4">
+        <div className="perspective-stage hidden sm:flex items-center justify-center py-6">
           <div
-            className="relative w-full max-w-md h-72 preserve-3d transition-transform duration-300 ease-out"
+            className="relative w-full max-w-md h-80 flex items-center justify-center preserve-3d transition-transform duration-300 ease-out"
             style={{
               transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
             }}
@@ -153,7 +153,7 @@ export default function Login3DShowcase() {
             </div>
 
             {/* Floating 3D Satellite Chip — Top Right */}
-            <div className="animate-float-badge-a absolute -top-5 -right-4 bg-white text-slate-900 rounded-2xl px-3.5 py-2 shadow-2xl border border-amber-200 flex items-center gap-2">
+            <div className="animate-float-badge-a absolute -top-2 -right-5 bg-white text-slate-900 rounded-2xl px-3.5 py-2 shadow-2xl border border-amber-200 flex items-center gap-2">
               <div className="w-7 h-7 rounded-xl bg-amber-100 flex items-center justify-center text-amber-600">
                 <TrendingUp className="w-4 h-4" />
               </div>
@@ -166,7 +166,7 @@ export default function Login3DShowcase() {
             </div>
 
             {/* Floating 3D Satellite Chip — Bottom Left */}
-            <div className="animate-float-badge-b absolute -bottom-4 -left-4 bg-slate-800/95 text-white rounded-2xl px-3.5 py-2 shadow-2xl border border-sky-400/30 backdrop-blur-md flex items-center gap-2">
+            <div className="animate-float-badge-b absolute -bottom-2 -left-5 bg-slate-800/95 text-white rounded-2xl px-3.5 py-2 shadow-2xl border border-sky-400/30 backdrop-blur-md flex items-center gap-2">
               <div className="w-7 h-7 rounded-xl bg-sky-500/20 flex items-center justify-center text-sky-300">
                 <Award className="w-4 h-4" />
               </div>
