@@ -7,9 +7,10 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const syncUserFromToken = () => {
     const token = localStorage.getItem("token");
     if (!token) {
+      setUser(null);
       setLoading(false);
       return;
     }
@@ -32,6 +33,19 @@ export function AuthProvider({ children }) {
         setUser(null);
       })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    syncUserFromToken();
+
+    const handleStorageChange = (e) => {
+      if (e.key === "token" || e.key === null) {
+        syncUserFromToken();
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    return () => window.removeEventListener("storage", handleStorageChange);
   }, []);
 
   const login = (userData, token) => {

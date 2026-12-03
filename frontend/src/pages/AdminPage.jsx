@@ -266,7 +266,14 @@ export default function AdminPage() {
       setIpaLookupNote("");
       await loadDashboard();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not create exercise.");
+      const apiMsg = err.response?.data?.message;
+      if (err.response?.status === 403 || apiMsg === "Admin access required") {
+        setError(
+          "Admin access required. Your browser session appears to have switched to a non-admin or guest account (e.g. in another tab). Please sign back in with your admin account (admin@gmail.com)."
+        );
+      } else {
+        setError(apiMsg || "Could not create exercise.");
+      }
     } finally {
       setCreating(false);
     }
