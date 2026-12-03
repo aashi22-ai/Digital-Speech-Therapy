@@ -28,6 +28,7 @@ app.use("/api/attempts", require("./routes/attemptRoutes"));
 app.use("/api/progress", require("./routes/progressRoutes"));
 app.use("/api/tts", require("./routes/ttsRoutes"));
 app.use("/api/insights", require("./routes/insightsRoutes"));
+app.use("/api/guide", require("./routes/guideRoutes"));
 
 // Any /api/* path that didn't match a route above -> clean 404 JSON
 // instead of Express's default HTML "Cannot GET ..." page.

@@ -15,6 +15,7 @@ import QuestsPage from "./pages/QuestsPage";
 import ShopPage from "./pages/ShopPage";
 import AdminPage from "./pages/AdminPage";
 import SpeechInsightsPage from "./pages/SpeechInsightsPage";
+import PronunciationGuidePage from "./pages/PronunciationGuidePage";
 import NotFound from "./pages/NotFound";
 
 function App() {
@@ -88,6 +89,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <SpeechInsightsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/guide"
+                element={
+                  <ProtectedRoute>
+                    <PronunciationGuidePage />
                   </ProtectedRoute>
                 }
               />

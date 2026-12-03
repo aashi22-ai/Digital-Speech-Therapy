@@ -8,6 +8,10 @@ from pydantic import BaseModel
 
 from app.services.exercise_generator_service import generate_personalized_exercises
 from app.services.phoneme_assessment_service import assess_pronunciation_phonemes
+from app.services.pronunciation_guide_service import (
+    lookup_word_guide,
+    recommend_words_for_phonemes,
+)
 
 router = APIRouter()
 
@@ -20,6 +24,20 @@ class GenerateExercisesRequest(BaseModel):
     language: str = "en"
     mastery_score: float = 0.0
     exclude_titles: List[str] = []
+
+
+class PhonemeTargetItem(BaseModel):
+    target_phoneme: str
+    sound_label: Optional[str] = None
+    top_substitute: Optional[str] = None
+    status: str = "active_difficulty"
+
+
+class GuideRecommendationsRequest(BaseModel):
+    phoneme_targets: List[PhonemeTargetItem] = []
+    limit_per_phoneme: int = 8
+    offset: int = 0
+    exclude_words: List[str] = []
 
 
 @router.post("/assess-phonemes")
@@ -77,3 +95,29 @@ async def generate_exercises_endpoint(payload: GenerateExercisesRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Exercise generation failed: {str(e)}")
+
+
+@router.get("/guide/lookup")
+async def guide_lookup_endpoint(word: str, language: str = "en"):
+    """
+    Looks up verified dictionary IPA, syllable breakdown, articulation cues,
+    and common phonological pitfalls for a searched word.
+    """
+    return lookup_word_guide(word, language=language)
+
+
+@router.post("/guide/recommendations")
+async def guide_recommendations_endpoint(payload: GuideRecommendationsRequest):
+    """
+    Returns phonetically matched CMU dictionary words containing each user's
+    identified difficulty phoneme(s), supporting pagination for discovering more words.
+    """
+    targets = [t.model_dump() for t in payload.phoneme_targets]
+    return {
+        "groups": recommend_words_for_phonemes(
+            target_phonemes=targets,
+            limit_per_phoneme=payload.limit_per_phoneme,
+            offset=payload.offset,
+            exclude_words=payload.exclude_words,
+        )
+    }

@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   LineChart,
   Activity,
+  BookOpen,
   Shield,
   LogOut,
   User,
@@ -65,6 +66,14 @@ export default function DuoSidebar() {
       color: "text-emerald-600",
       hoverBg: "hover:bg-emerald-50",
       activeBg: "bg-emerald-100/70 border-emerald-500 text-emerald-900",
+    },
+    {
+      name: "PRONUNCIATION GUIDE",
+      path: "/guide",
+      icon: BookOpen,
+      color: "text-indigo-600",
+      hoverBg: "hover:bg-indigo-50",
+      activeBg: "bg-indigo-100/70 border-indigo-500 text-indigo-900",
     },
   ];
 
@@ -147,8 +156,8 @@ export default function DuoSidebar() {
       </aside>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-duo-gray px-1 py-1.5 flex justify-around items-center">
-        {navItems.slice(0, 6).map((item) => {
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-duo-gray px-1 py-1.5 flex justify-around items-center overflow-x-auto">
+        {navItems.slice(0, 7).map((item) => {
           const Icon = item.icon;
           const isActive = location.pathname === item.path;
           return (

@@ -165,10 +165,27 @@ const generatePersonalizedExercisesAI = async (payload) => {
   return response.data;
 };
 
+const lookupWordGuideAI = async (word, language = "en") => {
+  const response = await axios.get(`${AI_SERVICE_URL}/ai/guide/lookup`, {
+    params: { word, language },
+    timeout: 20000,
+  });
+  return response.data;
+};
+
+const getPhonemeWordRecommendationsAI = async (payload) => {
+  const response = await axios.post(`${AI_SERVICE_URL}/ai/guide/recommendations`, payload, {
+    timeout: 25000,
+  });
+  return response.data;
+};
+
 module.exports = {
   transcribeAudio,
   analyzeSpeech,
   warmupAiService,
   assessPhonemes,
   generatePersonalizedExercisesAI,
+  lookupWordGuideAI,
+  getPhonemeWordRecommendationsAI,
 };
