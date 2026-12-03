@@ -18,6 +18,7 @@ import DuoSidebar from "../components/common/DuoSidebar";
 import DuoHeader from "../components/common/DuoHeader";
 import DuoMascot from "../components/mascot/DuoMascot";
 import PhonemeBreakdownPill from "../components/insights/PhonemeBreakdownPill";
+import api from "../services/api";
 import {
   assessGuideWord,
   getGuideRecommendations,
@@ -71,7 +72,7 @@ export default function PronunciationGuidePage() {
     typeof navigator.mediaDevices.getUserMedia !== "function" ||
     typeof window.MediaRecorder === "undefined";
 
-  const performLookup = async (targetWord, lang = language, scrollTop = false) => {
+  const performLookup = async (targetWord, lang = language, scrollTop = false, attempt = 0) => {
     const clean = (targetWord || "").trim();
     if (!clean) return;
     setQuery(clean);
@@ -92,6 +93,13 @@ export default function PronunciationGuidePage() {
         studioRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     } catch (err) {
+      const status = err.response?.status;
+      if ((status === 503 || status === 502 || !err.response) && attempt < 1) {
+        setTimeout(() => {
+          performLookup(clean, lang, scrollTop, attempt + 1);
+        }, 2500);
+        return;
+      }
       setSearchError(
         err.response?.data?.message || "Could not look up that word right now. Please try again."
       );
@@ -143,6 +151,7 @@ export default function PronunciationGuidePage() {
   };
 
   useEffect(() => {
+    api.get("/health?warmup=1").catch(() => {});
     performLookup("Pizza", "en");
     loadRecommendations(0, false);
     loadSaved();

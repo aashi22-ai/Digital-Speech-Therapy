@@ -190,19 +190,63 @@ const generatePersonalizedExercisesAI = async (payload) => {
   return response.data;
 };
 
+const guideLookupCache = new Map();
+const MAX_GUIDE_CACHE = 300;
+
 const lookupWordGuideAI = async (word, language = "en") => {
-  const response = await axios.get(`${AI_SERVICE_URL}/ai/guide/lookup`, {
-    params: { word, language },
-    timeout: 20000,
-  });
-  return response.data;
+  const cacheKey = `${String(language || "en").toLowerCase()}:${String(word || "").trim().toLowerCase()}`;
+  if (guideLookupCache.has(cacheKey)) {
+    return guideLookupCache.get(cacheKey);
+  }
+
+  const doFetch = async () => {
+    const response = await axios.get(`${AI_SERVICE_URL}/ai/guide/lookup`, {
+      params: { word, language },
+      timeout: 38000,
+    });
+    return response.data;
+  };
+
+  let data;
+  try {
+    data = await doFetch();
+  } catch (err) {
+    const status = err.response?.status;
+    if (!status || status >= 500 || err.code === "ECONNABORTED") {
+      await new Promise((r) => setTimeout(r, 1500));
+      data = await doFetch();
+    } else {
+      throw err;
+    }
+  }
+
+  if (data && data.found) {
+    if (guideLookupCache.size >= MAX_GUIDE_CACHE) {
+      const oldestKey = guideLookupCache.keys().next().value;
+      guideLookupCache.delete(oldestKey);
+    }
+    guideLookupCache.set(cacheKey, data);
+  }
+  return data;
 };
 
 const getPhonemeWordRecommendationsAI = async (payload) => {
-  const response = await axios.post(`${AI_SERVICE_URL}/ai/guide/recommendations`, payload, {
-    timeout: 25000,
-  });
-  return response.data;
+  try {
+    const response = await axios.post(`${AI_SERVICE_URL}/ai/guide/recommendations`, payload, {
+      timeout: 38000,
+    });
+    return response.data;
+  } catch (err) {
+    const status = err.response?.status;
+    if (!status || status >= 500 || err.code === "ECONNABORTED") {
+      await new Promise((r) => setTimeout(r, 1500));
+      const retryRes = await axios.post(`${AI_SERVICE_URL}/ai/guide/recommendations`, payload, {
+        timeout: 38000,
+      });
+      return retryRes.data;
+    }
+    throw err;
+  }
 };
 
 const getHindiSimilarWordsAI = async (targetText, focusWord = null, count = 6) => {
