@@ -92,8 +92,7 @@ export function validateExactPhrase(targetText = "", transcript = "", language =
     return {
       phraseMatched: false,
       validationStatus: "empty_or_unreliable",
-      validationMessage:
-        "No clear speech was detected. Please tap Retry and speak the exact sentence shown above.",
+      validationMessage: "No speech detected. Please try speaking again.",
       wordDiff,
       extraWords,
       strictWordAccuracy: 0,
@@ -110,8 +109,7 @@ export function validateExactPhrase(targetText = "", transcript = "", language =
     return {
       phraseMatched: false,
       validationStatus: "wrong_language",
-      validationMessage:
-        "Incorrect phrase. Please speak the exact Hindi phrase shown above.",
+      validationMessage: "Incorrect speech. Please speak the exact sentence shown above.",
       wordDiff: targetWords.map((w) => ({ word: w, status: "different" })),
       extraWords: saidWords,
       strictWordAccuracy: 0,
@@ -148,25 +146,22 @@ export function validateExactPhrase(targetText = "", transcript = "", language =
   const sortedSaid = [...saidWords].sort().join(" ");
 
   let validationStatus = "wrong_words";
-  let validationMessage =
-    "Incorrect phrase. Please speak the exact sentence shown above.";
+  let validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
 
   if (sortedTarget === sortedSaid && targetWords.join(" ") !== saidWords.join(" ")) {
     validationStatus = "wrong_order";
-    validationMessage =
-      "Incorrect phrase. The words were spoken out of order. Please speak the exact sentence shown above.";
+    validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
   } else if (extraCount > 0 && missingCount === 0 && differentCount === 0) {
     validationStatus = "extra_words";
     validationMessage =
-      "Incorrect phrase. Extra words were spoken. Please speak only the exact sentence shown above.";
+      "Incorrect speech. Please speak the exact sentence shown above (avoid extra words).";
   } else if (correctCount / Math.max(1, expectedCount) < 0.35) {
     validationStatus = "wrong_language_or_phrase";
-    validationMessage =
-      "Incorrect phrase. Please speak the exact sentence shown above.";
+    validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
   } else if (missingCount > 0 && extraCount === 0 && differentCount === 0) {
     validationStatus = "incomplete";
     validationMessage =
-      "Incorrect phrase. Some words were skipped. Please speak the complete sentence shown above.";
+      "Incorrect speech. Please speak the complete exact sentence shown above.";
   }
 
   return {

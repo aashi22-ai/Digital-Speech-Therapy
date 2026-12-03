@@ -37,7 +37,7 @@ import WordDiffDisplay from "../components/progress/WordDiffDisplay";
 import PhonemeBreakdownPill from "../components/insights/PhonemeBreakdownPill";
 import HindiSimilarWordsPanel from "../components/exercise/HindiSimilarWordsPanel";
 import { speakText, prefetchSpeech, stopSpeech } from "../utils/tts";
-import { validateExactPhrase } from "../utils/phraseValidation";
+import { validateExactPhrase, tokenizePhrase } from "../utils/phraseValidation";
 
 const MAX_RECORDING_SECONDS = 10;
 const MIN_RECORDING_SECONDS = 1;
@@ -765,42 +765,43 @@ export default function ExercisePage() {
               </div>
             </div>
           ) : resultData ? (
-            <div className="flex-1 space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">
-                  {isPassed ? "🎉" : resultData.score?.pronunciationScore === 0 ? "🔇" : "💡"}
-                </span>
-                <div>
-                  <h3
-                    className={`text-lg font-black ${
-                      isPassed ? "text-amber-900" : "text-duo-red-dark"
-                    }`}
-                  >
-                    {isPassed
-                      ? "Awesome! You nailed it!"
-                      : resultData.score?.validationStatus === "empty_or_unreliable" ||
-                        (resultData.score?.pronunciationScore === 0 &&
-                          resultData.score?.fluencyScore === 0 &&
-                          !resultData.attempt?.transcript)
-                      ? "No clear speech detected"
-                      : "Incorrect phrase. Please speak the exact sentence shown above."}
-                  </h3>
-                  <p className="text-xs font-bold text-duo-dark">
-                    Pronunciation: {resultData.score?.pronunciationScore ?? 0}% · Fluency:{" "}
-                    {resultData.score?.fluencyScore ?? 0}%
-                  </p>
-                  {resultData.attempt?.transcript && (
-                    <p className="text-xs text-slate-600 font-semibold mt-0.5">
-                      Heard: "{resultData.attempt.transcript}"
-                    </p>
-                  )}
-                  {resultData.score?.aiFeedback && (
-                    <p className="text-xs text-slate-700 font-medium mt-0.5">
-                      {resultData.score.aiFeedback}
-                    </p>
-                  )}
-                </div>
-              </div>
+            (() => {
+              const recognizedWords = tokenizePhrase(resultData.attempt?.transcript || "");
+              const hasRecognizedSpeech = recognizedWords.length > 0;
+              return (
+                <div className="flex-1 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-2xl">
+                      {isPassed ? "🎉" : !hasRecognizedSpeech ? "🔇" : "💡"}
+                    </span>
+                    <div>
+                      <h3
+                        className={`text-lg font-black ${
+                          isPassed ? "text-amber-900" : "text-duo-red-dark"
+                        }`}
+                      >
+                        {isPassed
+                          ? "Awesome! You nailed it!"
+                          : !hasRecognizedSpeech
+                          ? "No speech detected. Please try speaking again."
+                          : "Incorrect speech. Please speak the exact sentence shown above."}
+                      </h3>
+                      <p className="text-xs font-bold text-duo-dark">
+                        Pronunciation: {resultData.score?.pronunciationScore ?? 0}% · Fluency:{" "}
+                        {resultData.score?.fluencyScore ?? 0}%
+                      </p>
+                      {resultData.attempt?.transcript && (
+                        <p className="text-xs text-slate-600 font-semibold mt-0.5">
+                          Heard: "{resultData.attempt.transcript}"
+                        </p>
+                      )}
+                      {resultData.score?.aiFeedback && (
+                        <p className="text-xs text-slate-700 font-medium mt-0.5">
+                          {resultData.score.aiFeedback}
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
               {/* Word Diff Pills */}
               <WordDiffDisplay
@@ -840,7 +841,9 @@ export default function ExercisePage() {
                   )}
                 </div>
               )}
-            </div>
+                </div>
+              );
+            })()
           ) : (
             <div className="text-xs font-bold text-slate-400 hidden sm:block">
               {recordedBlob ? "Ready to evaluate your speech" : "Tap mic, speak 1-10s, then tap Check"}
