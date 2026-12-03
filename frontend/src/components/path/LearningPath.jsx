@@ -16,6 +16,11 @@ import confetti from "canvas-confetti";
 import { useGamification } from "../../context/GamificationContext";
 import { playClickSound } from "../../utils/soundEffects";
 import { speakText } from "../../utils/tts";
+import {
+  isGuestSession,
+  isGuestExerciseAllowed,
+  GUEST_MAX_EXERCISES,
+} from "../../utils/guestAccess";
 import DuoMascot from "../mascot/DuoMascot";
 
 export default function LearningPath({ exercises = [], currentLanguage = "en" }) {
@@ -257,8 +262,9 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
             {/* Stepping Stones Snake Path */}
             <div className="flex flex-col items-center gap-6 relative">
               {exercisesInUnit.map((ex, exIdx) => {
+                const isGuestLocked = isGuestSession() && !isGuestExerciseAllowed(ex._id);
                 const completed = isExerciseCompleted(ex._id);
-                const isCurrent = !completed && !firstUnlockedFound;
+                const isCurrent = !isGuestLocked && !completed && !firstUnlockedFound;
                 if (isCurrent) firstUnlockedFound = true;
 
                 const offsetPattern = [
@@ -292,15 +298,23 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
                         setActiveModalExercise(ex);
                       }}
                       className={`relative w-16 h-16 sm:w-18 sm:h-18 rounded-full flex items-center justify-center transition-all border-b-6 active:border-b-0 active:translate-y-2 select-none shadow-md ${
-                        completed
+                        isGuestLocked
+                          ? "bg-slate-200 border-slate-300 text-slate-400 hover:bg-slate-200"
+                          : completed
                           ? "bg-emerald-500 border-emerald-700 text-white hover:brightness-105 shadow-emerald-200"
                           : isCurrent
                           ? "bg-duo-yellow border-duo-yellow-dark text-slate-900 ring-8 ring-duo-yellow/30 animate-pulse-glow hover:brightness-105"
                           : "bg-duo-yellow border-duo-yellow-dark text-slate-900 hover:brightness-105"
                       }`}
-                      title={ex.title}
+                      title={
+                        isGuestLocked
+                          ? `${ex.title} — Guest limit reached (${GUEST_MAX_EXERCISES}/${GUEST_MAX_EXERCISES})`
+                          : ex.title
+                      }
                     >
-                      {completed ? (
+                      {isGuestLocked ? (
+                        <Lock className="w-7 h-7 text-slate-500" />
+                      ) : completed ? (
                         <Check className="w-8 h-8 stroke-[3.5] text-white" />
                       ) : ex.type === "dialogue" ? (
                         <MessageCircle className="w-8 h-8 fill-slate-900 text-slate-900" />
@@ -393,20 +407,41 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
               )}
             </div>
 
-            <div className="flex items-center justify-center gap-2 bg-yellow-50 border border-yellow-200 rounded-xl py-1.5 px-3">
-              <Sparkles className="w-4 h-4 text-duo-yellow fill-duo-yellow" />
-              <span className="text-xs font-black text-yellow-800">Reward: +15 XP & 10 Gems</span>
-            </div>
+            {isGuestSession() && !isGuestExerciseAllowed(activeModalExercise._id) ? (
+              <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3.5 text-left space-y-1">
+                <p className="text-xs font-black uppercase text-amber-800 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Guest Limit Reached ({GUEST_MAX_EXERCISES}/{GUEST_MAX_EXERCISES})</span>
+                </p>
+                <p className="text-xs font-medium text-amber-900">
+                  Guest users can try up to {GUEST_MAX_EXERCISES} exercises. Create a free account to unlock every exercise.
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-2 bg-yellow-50 border border-yellow-200 rounded-xl py-1.5 px-3">
+                <Sparkles className="w-4 h-4 text-duo-yellow fill-duo-yellow" />
+                <span className="text-xs font-black text-yellow-800">Reward: +15 XP & 10 Gems</span>
+              </div>
+            )}
 
             <div className="space-y-2 pt-2">
-              <button
-                onClick={() => {
-                  navigate(`/exercise/${activeModalExercise._id}`);
-                }}
-                className="w-full btn-duo-yellow text-base font-black"
-              >
-                START LESSON
-              </button>
+              {isGuestSession() && !isGuestExerciseAllowed(activeModalExercise._id) ? (
+                <button
+                  onClick={() => navigate("/register")}
+                  className="w-full btn-duo-yellow text-base font-black"
+                >
+                  CREATE FREE ACCOUNT
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    navigate(`/exercise/${activeModalExercise._id}`);
+                  }}
+                  className="w-full btn-duo-yellow text-base font-black"
+                >
+                  START LESSON
+                </button>
+              )}
 
               <button
                 onClick={() => setActiveModalExercise(null)}

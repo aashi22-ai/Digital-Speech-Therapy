@@ -13,12 +13,19 @@ import {
   MessageCircle,
   HelpCircle,
   RotateCcw,
+  Lock,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { getExerciseById } from "../services/exerciseService";
 import { submitAttempt } from "../services/attemptService";
 import api from "../services/api";
 import { useGamification } from "../context/GamificationContext";
+import {
+  isGuestSession,
+  isGuestExerciseAllowed,
+  recordGuestExerciseUsage,
+  GUEST_MAX_EXERCISES,
+} from "../utils/guestAccess";
 import {
   playSuccessSound,
   playErrorSound,
@@ -41,6 +48,7 @@ export default function ExercisePage() {
   const [exercise, setExercise] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [guestLocked, setGuestLocked] = useState(false);
 
   // Recording states
   const [isRecording, setIsRecording] = useState(false);
@@ -70,6 +78,16 @@ export default function ExercisePage() {
   const recognitionRef = useRef(null);
 
   useEffect(() => {
+    if (isGuestSession() && !isGuestExerciseAllowed(id)) {
+      setGuestLocked(true);
+      setLoading(false);
+      return () => {
+        stopSpeech();
+        cleanUpAudio();
+      };
+    }
+
+    setGuestLocked(false);
     setLoading(true);
     setError("");
     // Non-blocking wakeup ping so AI service is ready before user hits Record
@@ -78,6 +96,7 @@ export default function ExercisePage() {
     getExerciseById(id)
       .then((data) => {
         setExercise(data);
+        recordGuestExerciseUsage(data?._id || id);
         if (data?.targetText) {
           prefetchSpeech(data.targetText, data.language);
         }
@@ -396,6 +415,42 @@ export default function ExercisePage() {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 space-y-4">
         <DuoMascot mood="thinking" size="lg" message="Loading your language practice..." />
+      </div>
+    );
+  }
+
+  if (guestLocked) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border-2 border-duo-gray rounded-3xl p-8 text-center space-y-5 shadow-md">
+          <div className="w-16 h-16 rounded-2xl bg-amber-100 border-2 border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <span className="text-[11px] font-black uppercase tracking-widest text-duo-orange">
+              Guest Preview Limit ({GUEST_MAX_EXERCISES}/{GUEST_MAX_EXERCISES} Used)
+            </span>
+            <h1 className="text-2xl font-black text-duo-dark">Create an Account to Continue</h1>
+            <p className="text-sm font-medium text-duo-neutral leading-relaxed">
+              Guest demo access includes up to {GUEST_MAX_EXERCISES} speech exercises. Create a
+              free account to unlock all lessons and save your progress.
+            </p>
+          </div>
+          <div className="space-y-2.5 pt-1">
+            <button
+              onClick={() => navigate("/register")}
+              className="w-full btn-duo-yellow text-slate-900 font-black text-sm py-3"
+            >
+              CREATE FREE ACCOUNT
+            </button>
+            <button
+              onClick={() => navigate("/dashboard")}
+              className="w-full btn-duo-gray text-sm py-3"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

@@ -1,5 +1,6 @@
 import api from "./api";
 import { getExerciseById } from "./exerciseService";
+import { isGuestExerciseAllowed, recordGuestExerciseUsage } from "../utils/guestAccess";
 
 export const submitAttempt = async (audioBlob, exerciseId, clientTranscript = "") => {
   const token = localStorage.getItem("token");
@@ -28,7 +29,14 @@ export const submitAttempt = async (audioBlob, exerciseId, clientTranscript = ""
     }
   }
 
-  // Demo Mode: provide realistic language-aware evaluation matching the exact exercise
+  // Demo Mode: enforce 2-exercise guest cap and provide evaluation matching the exercise
+  if (!isGuestExerciseAllowed(exerciseId)) {
+    throw new Error(
+      "Guest preview limit reached: guest users can only use up to 2 exercises. Create a free account to continue."
+    );
+  }
+  recordGuestExerciseUsage(exerciseId);
+
   const exercise = await getExerciseById(exerciseId);
   const targetText = exercise?.targetText || "Hello, how are you doing today?";
   const words = targetText.split(/\s+/).filter(Boolean);

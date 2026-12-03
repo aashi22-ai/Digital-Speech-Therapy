@@ -14,6 +14,17 @@ export function AuthProvider({ children }) {
       return;
     }
 
+    if (token === "demo-session-token") {
+      setUser({
+        _id: "demo-user-1",
+        name: "Speech Learner",
+        email: "learner@duospeech.com",
+        isAdmin: false,
+      });
+      setLoading(false);
+      return;
+    }
+
     getCurrentUser()
       .then((currentUser) => setUser(currentUser))
       .catch(() => {

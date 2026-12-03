@@ -1,4 +1,5 @@
 import api from "./api";
+import { isGuestSession } from "../utils/guestAccess";
 
 const FALLBACK_EXERCISES = [
   // ENGLISH
@@ -274,8 +275,21 @@ const FALLBACK_EXERCISES = [
   },
 ];
 
+const filterFallbackExercises = (filters = {}) => {
+  let filtered = [...FALLBACK_EXERCISES];
+  if (filters.language) filtered = filtered.filter((e) => e.language === filters.language);
+  if (filters.difficulty) filtered = filtered.filter((e) => e.difficulty === filters.difficulty);
+  if (filters.category) filtered = filtered.filter((e) => e.category === filters.category);
+  if (filters.type) filtered = filtered.filter((e) => e.type === filters.type);
+  return filtered;
+};
+
 // filters: { type, difficulty, category, language, search }
 export const getExercises = (filters = {}) => {
+  if (isGuestSession()) {
+    return Promise.resolve(filterFallbackExercises(filters));
+  }
+
   const params = {};
   if (filters.type) params.type = filters.type;
   if (filters.difficulty) params.difficulty = filters.difficulty;
@@ -283,48 +297,56 @@ export const getExercises = (filters = {}) => {
   if (filters.language) params.language = filters.language;
   if (filters.search) params.search = filters.search;
 
-  const hasFilters = Object.keys(params).length > 0;
-
   return api
     .get("/exercises", { params })
-    .then((res) => {
-      if (Array.isArray(res.data)) {
-        if (res.data.length === 0 && !hasFilters && localStorage.getItem("token") === "demo-session-token") {
-          return FALLBACK_EXERCISES;
-        }
-        return res.data;
-      }
-      return [];
-    })
+    .then((res) => (Array.isArray(res.data) ? res.data : []))
     .catch((err) => {
       if (err.response) {
         throw err;
       }
-      let filtered = [...FALLBACK_EXERCISES];
-      if (filters.language) filtered = filtered.filter((e) => e.language === filters.language);
-      if (filters.difficulty) filtered = filtered.filter((e) => e.difficulty === filters.difficulty);
-      if (filters.category) filtered = filtered.filter((e) => e.category === filters.category);
-      return filtered;
+      return filterFallbackExercises(filters);
     });
 };
 
-export const getCategories = () =>
-  api
+export const getCategories = () => {
+  if (isGuestSession()) {
+    return Promise.resolve([
+      "greetings",
+      "introductions",
+      "cafe-dining",
+      "directions",
+      "conversation",
+      "tongue-twisters",
+    ]);
+  }
+
+  return api
     .get("/exercises/categories")
     .then((res) => (Array.isArray(res.data) ? res.data : []))
     .catch((err) => {
       if (err.response) return [];
       return ["greetings", "introductions", "cafe-dining", "directions", "conversation", "tongue-twisters"];
     });
+};
 
-export const getLanguages = () =>
-  api
+export const getLanguages = () => {
+  if (isGuestSession()) {
+    return Promise.resolve(["en", "es", "fr", "de", "hi"]);
+  }
+
+  return api
     .get("/exercises/languages")
     .then((res) => (res.data?.length > 0 ? res.data : ["en", "es", "fr", "de", "hi"]))
     .catch(() => ["en", "es", "fr", "de", "hi"]);
+};
 
-export const getExerciseById = (id) =>
-  api
+export const getExerciseById = (id) => {
+  if (isGuestSession()) {
+    const found = FALLBACK_EXERCISES.find((e) => e._id === id);
+    return Promise.resolve(found || FALLBACK_EXERCISES[0]);
+  }
+
+  return api
     .get(`/exercises/${id}`)
     .then((res) => res.data)
     .catch((err) => {
@@ -335,6 +357,7 @@ export const getExerciseById = (id) =>
       if (found) return found;
       return FALLBACK_EXERCISES[0];
     });
+};
 
 const toExercisePayload = (exercise) => {
   if (exercise instanceof FormData) return exercise;

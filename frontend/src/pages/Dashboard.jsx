@@ -17,6 +17,11 @@ import DuoSidebar from "../components/common/DuoSidebar";
 import DuoHeader from "../components/common/DuoHeader";
 import LearningPath from "../components/path/LearningPath";
 import DuoMascot from "../components/mascot/DuoMascot";
+import {
+  isGuestSession,
+  getGuestUsedExerciseIds,
+  GUEST_MAX_EXERCISES,
+} from "../utils/guestAccess";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -59,6 +64,9 @@ export default function Dashboard() {
     return true;
   });
 
+  const guestMode = isGuestSession();
+  const guestUsedCount = guestMode ? getGuestUsedExerciseIds().length : 0;
+
   return (
     <div className="min-h-screen bg-white flex flex-col md:flex-row select-none">
       {/* Duo Speech Sidebar Navigation */}
@@ -75,6 +83,27 @@ export default function Dashboard() {
         <div className="max-w-6xl mx-auto w-full px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Center Column: The Duo Speech Learning Path (The Snake) */}
           <div className="lg:col-span-2">
+            {guestMode && (
+              <div className="mb-4 bg-amber-50 border-2 border-amber-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black uppercase tracking-wider text-amber-900">
+                    Guest Preview: {guestUsedCount} / {GUEST_MAX_EXERCISES} Exercises Used
+                  </p>
+                  <p className="text-xs font-medium text-amber-800">
+                    {guestUsedCount >= GUEST_MAX_EXERCISES
+                      ? "You have reached the 2-exercise guest limit. Create a free account to unlock the full curriculum."
+                      : "Guest access lets you practice up to 2 exercises. Sign up free anytime for full access."}
+                  </p>
+                </div>
+                <Link
+                  to="/register"
+                  className="btn-duo-yellow text-slate-900 text-xs font-black px-3.5 py-2 shrink-0"
+                >
+                  Create Free Account
+                </Link>
+              </div>
+            )}
+
             {/* Quick Filters Pill Bar */}
             <div className="flex items-center gap-2 overflow-x-auto pb-4 scrollbar-none mb-2">
               <button
