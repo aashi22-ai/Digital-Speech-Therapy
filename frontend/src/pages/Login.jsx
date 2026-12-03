@@ -7,7 +7,7 @@ import Waveform3DCanvas from "../components/auth/Waveform3DCanvas";
 import { playClickSound, playSuccessSound } from "../utils/soundEffects";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const REMEMBERED_EMAIL_KEY = "vocalease_remembered_email";
+const REMEMBERED_EMAIL_KEY = "duospeech_remembered_email";
 
 function BrandWaveIcon() {
   return (
@@ -182,7 +182,7 @@ export default function Login() {
           </div>
           <div>
             <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-white block leading-none">
-              VocalEase
+              Duo Speech
             </span>
             <span className="text-[11px] font-medium text-[#A6B5CB] tracking-wide mt-0.5 block">
               AI Speech Companion
@@ -289,7 +289,7 @@ export default function Login() {
 
               {loginSuccess && (
                 <div className="rounded-2xl bg-[#35E5E5]/10 border border-[#35E5E5]/40 px-4 py-3 text-xs font-medium text-[#35E5E5] flex items-center gap-2">
-                  <AudioFrequencyIndicator label="Session verified. Entering VocalEase..." />
+                  <AudioFrequencyIndicator label="Session verified. Entering Duo Speech..." />
                 </div>
               )}
 
@@ -447,7 +447,7 @@ export default function Login() {
 
       {/* Subtle Bottom Spacer / Status Footer */}
       <footer className="relative z-10 max-w-7xl mx-auto w-full px-6 sm:px-10 pb-5 pt-2 flex items-center justify-between text-[11px] text-[#A6B5CB]/60">
-        <span>VocalEase · Digital Speech Therapy</span>
+        <span>Duo Speech · Digital Speech Therapy</span>
         <span className="hidden sm:inline">Protected Session · Real-Time Speech AI</span>
       </footer>
     </div>
