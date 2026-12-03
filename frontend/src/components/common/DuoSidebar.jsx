@@ -6,6 +6,7 @@ import {
   Target,
   ShoppingBag,
   LineChart,
+  Activity,
   Shield,
   LogOut,
   User,
@@ -56,6 +57,14 @@ export default function DuoSidebar() {
       color: "text-duo-purple",
       hoverBg: "hover:bg-purple-50",
       activeBg: "bg-purple-100/70 border-duo-purple-dark text-purple-800",
+    },
+    {
+      name: "INSIGHTS",
+      path: "/insights",
+      icon: Activity,
+      color: "text-emerald-600",
+      hoverBg: "hover:bg-emerald-50",
+      activeBg: "bg-emerald-100/70 border-emerald-500 text-emerald-900",
     },
   ];
 
@@ -138,8 +147,8 @@ export default function DuoSidebar() {
       </aside>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-duo-gray px-2 py-1.5 flex justify-around items-center">
-        {navItems.slice(0, 5).map((item) => {
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t-2 border-duo-gray px-1 py-1.5 flex justify-around items-center">
+        {navItems.slice(0, 6).map((item) => {
           const Icon = item.icon;
           const isActive = location.pathname === item.path;
           return (

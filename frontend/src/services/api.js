@@ -31,7 +31,8 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    if (error.response.status === 401 && localStorage.getItem("token")) {
+    const activeToken = localStorage.getItem("token");
+    if (error.response.status === 401 && activeToken && activeToken !== "demo-session-token") {
       localStorage.removeItem("token");
       if (window.location.pathname !== "/login") {
         window.location.assign("/login");

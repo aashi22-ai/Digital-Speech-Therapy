@@ -3,7 +3,14 @@ const Exercise = require("../models/Exercise");
 const Attempt = require("../models/Attempt");
 const Score = require("../models/Score");
 const Progress = require("../models/Progress");
-const { transcribeAudio, analyzeSpeech } = require("../services/aiServiceClient");
+const {
+  transcribeAudio,
+  analyzeSpeech,
+  assessPhonemes,
+} = require("../services/aiServiceClient");
+const {
+  recordAndAnalyzePhonemeAttempt,
+} = require("../services/patternDetectionService");
 
 // POST /api/attempts (multipart form-data: audio file + exerciseId)
 // Orchestrates: save audio -> transcribe (ASR, language-aware) ->
@@ -53,7 +60,42 @@ const createAttempt = asyncHandler(async (req, res) => {
   attempt.transcript = transcript;
   await attempt.save();
 
-  const analysis = await analyzeSpeech(transcript, exercise.targetText, exercise.language);
+  const [analysis, phonemeAssessment] = await Promise.all([
+    analyzeSpeech(transcript, exercise.targetText, exercise.language),
+    assessPhonemes(req.file.path, exercise.targetText, exercise.language, transcript).catch((err) => {
+      console.warn("Non-blocking phoneme assessment failed:", err.message);
+      return null;
+    }),
+  ]);
+
+  let phonemeInsights = null;
+  if (phonemeAssessment) {
+    try {
+      const detection = await recordAndAnalyzePhonemeAttempt({
+        userId: req.user._id,
+        attemptId: attempt._id,
+        exerciseId: exercise._id,
+        language: exercise.language,
+        targetText: exercise.targetText,
+        assessmentResult: phonemeAssessment,
+      });
+      phonemeInsights = {
+        confidence: phonemeAssessment.confidence ?? 0,
+        isReliable: Boolean(phonemeAssessment.is_reliable),
+        noiseDetected: Boolean(phonemeAssessment.noise_detected),
+        assessmentStatus: phonemeAssessment.assessment_status,
+        recognizedTranscript: phonemeAssessment.recognized_transcript || "",
+        wordAssessments: (phonemeAssessment.word_assessments || []).slice(0, 12),
+        substitutions: phonemeAssessment.substitutions || [],
+        omissions: phonemeAssessment.omissions || [],
+        insertions: phonemeAssessment.insertions || [],
+        newlyDetectedDifficulties: detection.newlyDetectedDifficulties || [],
+        message: phonemeAssessment.message || "",
+      };
+    } catch (err) {
+      console.warn("Could not save phoneme insight profile:", err.message);
+    }
+  }
 
   const score = await Score.create({
     attemptId: attempt._id,
@@ -156,6 +198,7 @@ const createAttempt = asyncHandler(async (req, res) => {
       completedCount: progress.completedExercises.length,
       completedExercises: progress.completedExercises,
     },
+    phonemeInsights,
   });
 });
 

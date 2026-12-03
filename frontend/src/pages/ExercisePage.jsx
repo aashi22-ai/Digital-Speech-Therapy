@@ -27,6 +27,7 @@ import {
 } from "../utils/soundEffects";
 import DuoMascot from "../components/mascot/DuoMascot";
 import WordDiffDisplay from "../components/progress/WordDiffDisplay";
+import PhonemeBreakdownPill from "../components/insights/PhonemeBreakdownPill";
 import { speakText, prefetchSpeech, stopSpeech } from "../utils/tts";
 
 const MAX_RECORDING_SECONDS = 10;
@@ -647,6 +648,39 @@ export default function ExercisePage() {
                 wordDiff={resultData.score?.wordDiff}
                 extraWords={resultData.score?.extraWords}
               />
+
+              {/* Phoneme-Level Breakdown & Auto-Detected Pattern Coaching */}
+              {resultData.phonemeInsights && (
+                <div className="space-y-2.5 pt-1">
+                  {!resultData.phonemeInsights.isReliable &&
+                    resultData.phonemeInsights.noiseDetected && (
+                      <div className="bg-amber-50 border border-amber-300 rounded-2xl px-3 py-2 text-xs font-bold text-amber-900">
+                        {resultData.phonemeInsights.message}
+                      </div>
+                    )}
+
+                  {resultData.phonemeInsights.substitutions?.length > 0 && (
+                    <PhonemeBreakdownPill
+                      wordAssessments={resultData.phonemeInsights.wordAssessments}
+                    />
+                  )}
+
+                  {resultData.phonemeInsights.newlyDetectedDifficulties?.length > 0 && (
+                    <div className="bg-white border-2 border-duo-yellow rounded-2xl p-3 space-y-2 shadow-xs">
+                      <p className="text-xs font-black text-duo-dark">
+                        {resultData.phonemeInsights.newlyDetectedDifficulties[0].friendlyMessage}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigate("/insights")}
+                        className="btn-duo-blue py-1.5 px-3 text-[11px]"
+                      >
+                        Practice Personalized Exercises →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-xs font-bold text-slate-400 hidden sm:block">

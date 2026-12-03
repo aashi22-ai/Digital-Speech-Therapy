@@ -10,6 +10,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { getExercises, getCategories, getLanguages } from "../services/exerciseService";
+import { getMySpeechInsights } from "../services/insightsService";
 import { useAuth } from "../hooks/useAuth";
 import { useGamification } from "../context/GamificationContext";
 import DuoSidebar from "../components/common/DuoSidebar";
@@ -28,11 +29,15 @@ export default function Dashboard() {
   const [selectedLanguage, setSelectedLanguage] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [activeInsights, setActiveInsights] = useState(null);
 
   useEffect(() => {
     if (!user) return;
     setLoading(true);
     syncProgress();
+    getMySpeechInsights()
+      .then((data) => setActiveInsights(data))
+      .catch(() => {});
 
     Promise.all([getExercises(), getCategories(), getLanguages()])
       .then(([exercisesData, categoriesData, languagesData]) => {
@@ -249,6 +254,26 @@ export default function Dashboard() {
                 View Tournament Table
               </Link>
             </div>
+
+            {/* Automatic Speech Insights Recommendation Card */}
+            {activeInsights?.frequentlyMispronouncedSounds?.length > 0 && (
+              <div className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white border-2 border-slate-800 rounded-3xl p-5 shadow-md space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                    My Speech Insights
+                  </span>
+                  <span className="text-[10px] font-mono bg-white/10 px-2 py-0.5 rounded-full">
+                    /{activeInsights.frequentlyMispronouncedSounds[0].targetPhoneme}/
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-200 leading-relaxed">
+                  {activeInsights.frequentlyMispronouncedSounds[0].friendlyMessage}
+                </p>
+                <Link to="/insights" className="btn-duo-blue text-xs py-2 w-full">
+                  Open Personalized Drills
+                </Link>
+              </div>
+            )}
 
             {/* Mascot Widget */}
             <div className="pt-2">

@@ -14,6 +14,7 @@ import LeaderboardPage from "./pages/LeaderboardPage";
 import QuestsPage from "./pages/QuestsPage";
 import ShopPage from "./pages/ShopPage";
 import AdminPage from "./pages/AdminPage";
+import SpeechInsightsPage from "./pages/SpeechInsightsPage";
 import NotFound from "./pages/NotFound";
 
 function App() {
@@ -79,6 +80,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <HistoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/insights"
+                element={
+                  <ProtectedRoute>
+                    <SpeechInsightsPage />
                   </ProtectedRoute>
                 }
               />

@@ -107,4 +107,68 @@ const analyzeSpeech = async (transcript, targetText, language) => {
   }
 };
 
-module.exports = { transcribeAudio, analyzeSpeech, warmupAiService };
+const assessPhonemes = async (audioFilePath, targetText, language = "en", observedTranscript = null) => {
+  const attemptAssess = async () => {
+    const form = new FormData();
+    form.append("target_text", targetText);
+    form.append("language", language || "en");
+    if (audioFilePath && fs.existsSync(audioFilePath)) {
+      form.append("file", fs.createReadStream(audioFilePath));
+    } else if (observedTranscript) {
+      form.append("observed_transcript", observedTranscript);
+    }
+
+    const response = await axios.post(`${AI_SERVICE_URL}/ai/assess-phonemes`, form, {
+      headers: form.getHeaders(),
+      maxBodyLength: Infinity,
+      timeout: 55000,
+    });
+    return response.data;
+  };
+
+  try {
+    return await attemptAssess();
+  } catch (err) {
+    const status = err.response?.status;
+    if (!status || status >= 500) {
+      try {
+        return await attemptAssess();
+      } catch (retryErr) {
+        console.warn("Phoneme assessment AI retry failed:", retryErr.message);
+      }
+    }
+    return {
+      supported: true,
+      assessment_status: "uncertain",
+      language: language || "en",
+      target_text: targetText,
+      recognized_transcript: "",
+      confidence: 0,
+      acoustic_quality: 0,
+      is_reliable: false,
+      noise_detected: false,
+      speech_detected: false,
+      pronunciation_score: 0,
+      word_assessments: [],
+      substitutions: [],
+      omissions: [],
+      insertions: [],
+      message: "Phoneme assessment service is temporarily unavailable; your recording was saved safely.",
+    };
+  }
+};
+
+const generatePersonalizedExercisesAI = async (payload) => {
+  const response = await axios.post(`${AI_SERVICE_URL}/ai/generate-exercises`, payload, {
+    timeout: 35000,
+  });
+  return response.data;
+};
+
+module.exports = {
+  transcribeAudio,
+  analyzeSpeech,
+  warmupAiService,
+  assessPhonemes,
+  generatePersonalizedExercisesAI,
+};

@@ -46,7 +46,9 @@ def _get_whisper_model():
     return _whisper_model
 
 
-def _transcribe_with_gemini(file_path: str, language: str | None = None) -> dict:
+def _transcribe_with_gemini(
+    file_path: str, language: str | None = None, literal_phonetic: bool = False
+) -> dict:
     with open(file_path, "rb") as f:
         audio_bytes = f.read()
 
@@ -57,11 +59,19 @@ def _transcribe_with_gemini(file_path: str, language: str | None = None) -> dict
     mime_type = MIME_MAP.get(ext, "audio/webm")
     lang_label = LANG_NAMES.get((language or "").lower(), language or "the spoken language")
 
-    prompt = (
-        f"Transcribe the exact spoken words in this audio verbatim in {lang_label}. "
-        "Do NOT translate into another language. Do NOT add quotes, labels, or commentary. "
-        "Return ONLY the exact transcribed text. If the audio is silent or contains no intelligible speech, return an empty string."
-    )
+    if literal_phonetic:
+        prompt = (
+            f"Listen strictly to the raw speech sounds in this {lang_label} audio. "
+            "Transcribe LITERALLY what was pronounced acoustically WITHOUT correcting mispronunciations, grammar, or spelling based on context. "
+            "For example, if the audio sounds like 'tree' instead of 'three', 'tink' instead of 'think', or 'dat' instead of 'that', output 'tree', 'tink', or 'dat'. "
+            "Do NOT translate. Return ONLY the literally heard words. If silent or unintelligible noise, return an empty string."
+        )
+    else:
+        prompt = (
+            f"Transcribe the exact spoken words in this audio verbatim in {lang_label}. "
+            "Do NOT translate into another language. Do NOT add quotes, labels, or commentary. "
+            "Return ONLY the exact transcribed text. If the audio is silent or contains no intelligible speech, return an empty string."
+        )
 
     client = genai.Client(api_key=config.GEMINI_API_KEY)
     models_to_try = [config.GEMINI_ASR_MODEL, "gemini-3.1-flash-lite"]
@@ -88,7 +98,9 @@ def _transcribe_with_gemini(file_path: str, language: str | None = None) -> dict
     raise RuntimeError(f"Gemini ASR failed: {last_err}")
 
 
-def transcribe_audio_file(file_path: str, language: str | None = None) -> dict:
+def transcribe_audio_file(
+    file_path: str, language: str | None = None, literal_phonetic: bool = False
+) -> dict:
     """
     Runs fast, accurate speech-to-text across English, Hindi (Devanagari), Spanish, French, and German.
     Uses Gemini multimodal transcription first (~1.5s, 0 extra RAM, preserves exact Hindi Devanagari)
@@ -96,7 +108,9 @@ def transcribe_audio_file(file_path: str, language: str | None = None) -> dict:
     """
     if config.GEMINI_API_KEY:
         try:
-            return _transcribe_with_gemini(file_path, language=language)
+            return _transcribe_with_gemini(
+                file_path, language=language, literal_phonetic=literal_phonetic
+            )
         except Exception as e:
             logger.warning("Cloud ASR failed (%s); falling back to faster-whisper.", e)
 
