@@ -35,7 +35,7 @@ import {
 import DuoMascot from "../components/mascot/DuoMascot";
 import WordDiffDisplay from "../components/progress/WordDiffDisplay";
 import PhonemeBreakdownPill from "../components/insights/PhonemeBreakdownPill";
-import HindiSimilarWordsPanel from "../components/exercise/HindiSimilarWordsPanel";
+import SimilarWordsPanel from "../components/exercise/SimilarWordsPanel";
 import { speakText, prefetchSpeech, stopSpeech } from "../utils/tts";
 import { validateExactPhrase, tokenizePhrase } from "../utils/phraseValidation";
 
@@ -739,9 +739,12 @@ export default function ExercisePage() {
           </div>
         </div>
 
-        {/* Dynamic Phonetic Similar-Sounding Words Practice for Hindi Exercises */}
-        {exercise.language === "hi" && (
-          <HindiSimilarWordsPanel targetText={exercise.targetText} />
+        {/* Dynamic Rhyming & Phonetically Similar Words Practice across all languages */}
+        {exercise.targetText && (
+          <SimilarWordsPanel
+            targetText={exercise.targetText}
+            language={exercise.language || "en"}
+          />
         )}
 
         {/* Recording Console */}

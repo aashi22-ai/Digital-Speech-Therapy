@@ -8,10 +8,11 @@ const Progress = require("../models/Progress");
 const { referenceUploadDir } = require("../middleware/referenceUpload");
 const {
   lookupWordGuideAI,
-  getHindiSimilarWordsAI,
+  getSimilarWordsAI,
   transcribeAudio,
   analyzeSpeech,
 } = require("../services/aiServiceClient");
+const { LANG_META } = require("../utils/similarWordsFallback");
 const { validateExactPhrase } = require("../utils/phraseValidator");
 
 const VALID_DIFFICULTIES = new Set(["beginner", "intermediate", "advanced"]);
@@ -479,24 +480,43 @@ const deleteExercise = asyncHandler(async (req, res) => {
   res.json({ message: "Exercise deleted", id: req.params.id });
 });
 
-// POST /api/exercises/hindi-similar-words
-const getHindiSimilarWords = asyncHandler(async (req, res) => {
+const resolveSimilarWords = async (req, res, forcedLanguage = null) => {
   const targetText = String(req.body?.targetText || req.query?.targetText || "").trim();
   const focusWord = req.body?.focusWord || req.query?.focusWord || null;
+  const language = String(forcedLanguage || req.body?.language || req.query?.language || "en")
+    .split("-")[0]
+    .toLowerCase()
+    .trim();
   const count = Math.min(10, Math.max(3, Number(req.body?.count || req.query?.count) || 6));
 
   if (!targetText && !focusWord) {
     res.status(400);
-    throw new Error("targetText or focusWord is required for Hindi similar-word generation.");
+    throw new Error("targetText or focusWord is required for similar-word generation.");
   }
 
-  const data = await getHindiSimilarWordsAI(targetText || String(focusWord), focusWord, count);
+  const data = await getSimilarWordsAI(
+    targetText || String(focusWord),
+    language,
+    focusWord,
+    count
+  );
   res.json(data);
-});
+};
 
-// POST /api/exercises/assess-hindi-word (multipart audio + targetWord + clientTranscript)
-const assessHindiSimilarWord = asyncHandler(async (req, res) => {
+// GET/POST /api/exercises/similar-words
+const getSimilarWords = asyncHandler(async (req, res) => resolveSimilarWords(req, res, null));
+
+// POST /api/exercises/hindi-similar-words (backward-compatible alias)
+const getHindiSimilarWords = asyncHandler(async (req, res) =>
+  resolveSimilarWords(req, res, "hi")
+);
+
+const evaluateSinglePracticeWord = async (req, res, forcedLanguage = null) => {
   const targetWord = String(req.body?.targetWord || "").trim();
+  const language = String(forcedLanguage || req.body?.language || "en")
+    .split("-")[0]
+    .toLowerCase()
+    .trim();
   if (!targetWord) {
     res.status(400);
     throw new Error("targetWord is required");
@@ -505,7 +525,7 @@ const assessHindiSimilarWord = asyncHandler(async (req, res) => {
   let transcript = "";
   if (req.file?.path) {
     try {
-      transcript = await transcribeAudio(req.file.path, "hi");
+      transcript = await transcribeAudio(req.file.path, language);
     } catch {
       transcript = String(req.body?.clientTranscript || "").trim();
     }
@@ -516,14 +536,16 @@ const assessHindiSimilarWord = asyncHandler(async (req, res) => {
     transcript = String(req.body.clientTranscript).trim();
   }
 
-  const validation = validateExactPhrase(targetWord, transcript, "hi");
-  const analysis = await analyzeSpeech(transcript, targetWord, "hi");
+  const validation = validateExactPhrase(targetWord, transcript, language);
+  const analysis = await analyzeSpeech(transcript, targetWord, language);
   const matched = Boolean(validation.phraseMatched);
   const pScore = matched ? Number(analysis.pronunciation_score ?? 90) : 0;
   const fScore = matched ? Number(analysis.fluency_score ?? 88) : 0;
+  const langMeta = LANG_META[language] || { name: language.toUpperCase(), bcp47: `${language}-${language.toUpperCase()}` };
 
   res.json({
     targetWord,
+    language,
     transcript,
     phraseMatched: matched,
     validationStatus: validation.validationStatus,
@@ -533,12 +555,22 @@ const assessHindiSimilarWord = asyncHandler(async (req, res) => {
     feedback: matched
       ? analysis.feedback
       : validation.validationStatus === "empty_or_unreliable"
-      ? "No clear Hindi word detected. Tap Listen (hi-IN) and try speaking the exact word again."
+      ? `No clear ${langMeta.name} word detected. Tap Listen (${langMeta.bcp47}) and try speaking the exact word again.`
       : `Incorrect pronunciation for "${targetWord}". Listen carefully and try speaking "${targetWord}" again.`,
     wordDiff: validation.wordDiff,
     extraWords: validation.extraWords,
   });
-});
+};
+
+// POST /api/exercises/assess-word (multipart audio + targetWord + language + clientTranscript)
+const assessPracticeWord = asyncHandler(async (req, res) =>
+  evaluateSinglePracticeWord(req, res, null)
+);
+
+// POST /api/exercises/assess-hindi-word (backward-compatible alias)
+const assessHindiSimilarWord = asyncHandler(async (req, res) =>
+  evaluateSinglePracticeWord(req, res, "hi")
+);
 
 module.exports = {
   getExercises,
@@ -549,6 +581,8 @@ module.exports = {
   getAdminOverview,
   getAdminExercises,
   lookupIpaSuggestion,
+  getSimilarWords,
+  assessPracticeWord,
   getHindiSimilarWords,
   assessHindiSimilarWord,
   createExercise,

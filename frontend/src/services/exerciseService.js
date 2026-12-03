@@ -1,6 +1,6 @@
 import api from "./api";
 import { isGuestSession } from "../utils/guestAccess";
-import { generateClientHindiSimilarWords } from "../utils/hindiPhonetics";
+import { generateClientSimilarWords, LANG_META } from "../utils/similarWords";
 import { validateExactPhrase } from "../utils/phraseValidation";
 
 const FALLBACK_EXERCISES = [
@@ -410,23 +410,41 @@ export const togglePublishExercise = (id, status) =>
 export const deleteExercise = (id) =>
   api.delete(`/exercises/${id}`).then((res) => res.data);
 
-export const getHindiSimilarWords = (targetText, focusWord = null, count = 6) => {
+export const getSimilarWords = (
+  targetText,
+  language = "en",
+  focusWord = null,
+  count = 6
+) => {
+  const cleanLang = String(language || "en").split("-")[0].toLowerCase().trim() || "en";
   if (isGuestSession()) {
-    return Promise.resolve(generateClientHindiSimilarWords(targetText, focusWord, count));
+    return Promise.resolve(generateClientSimilarWords(targetText, cleanLang, focusWord, count));
   }
   return api
-    .post("/exercises/hindi-similar-words", { targetText, focusWord, count })
+    .post("/exercises/similar-words", { targetText, language: cleanLang, focusWord, count })
     .then((res) => res.data)
-    .catch(() => generateClientHindiSimilarWords(targetText, focusWord, count));
+    .catch(() => generateClientSimilarWords(targetText, cleanLang, focusWord, count));
 };
 
-export const assessHindiSimilarWord = async (targetWord, audioBlob, clientTranscript = "") => {
+export const assessPracticeWord = async (
+  targetWord,
+  language = "en",
+  audioBlob = null,
+  clientTranscript = ""
+) => {
+  const cleanLang = String(language || "en").split("-")[0].toLowerCase().trim() || "en";
+  const langMeta = LANG_META[cleanLang] || {
+    name: cleanLang.toUpperCase(),
+    bcp47: `${cleanLang}-${cleanLang.toUpperCase()}`,
+  };
+
   if (isGuestSession()) {
     const transcript = (clientTranscript || "").trim();
-    const validation = validateExactPhrase(targetWord, transcript, "hi");
+    const validation = validateExactPhrase(targetWord, transcript, cleanLang);
     const matched = Boolean(validation.phraseMatched);
     return {
       targetWord,
+      language: cleanLang,
       transcript,
       phraseMatched: matched,
       validationStatus: validation.validationStatus,
@@ -436,7 +454,7 @@ export const assessHindiSimilarWord = async (targetWord, audioBlob, clientTransc
       feedback: matched
         ? `Great! You pronounced "${targetWord}" accurately.`
         : validation.validationStatus === "empty_or_unreliable"
-        ? `No clear Hindi speech detected for "${targetWord}". Tap Listen and try again.`
+        ? `No clear ${langMeta.name} speech detected for "${targetWord}". Tap Listen (${langMeta.bcp47}) and try again.`
         : `Incorrect pronunciation for "${targetWord}". Listen carefully and try speaking "${targetWord}" again.`,
       wordDiff: validation.wordDiff,
       extraWords: validation.extraWords,
@@ -445,15 +463,22 @@ export const assessHindiSimilarWord = async (targetWord, audioBlob, clientTransc
 
   const formData = new FormData();
   if (audioBlob) {
-    formData.append("audio", audioBlob, "hindi-word.webm");
+    formData.append("audio", audioBlob, "practice-word.webm");
   }
   formData.append("targetWord", targetWord);
+  formData.append("language", cleanLang);
   if (clientTranscript && clientTranscript.trim()) {
     formData.append("clientTranscript", clientTranscript.trim());
   }
 
-  const res = await api.post("/exercises/assess-hindi-word", formData, {
+  const res = await api.post("/exercises/assess-word", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
   return res.data;
 };
+
+export const getHindiSimilarWords = (targetText, focusWord = null, count = 6) =>
+  getSimilarWords(targetText, "hi", focusWord, count);
+
+export const assessHindiSimilarWord = (targetWord, audioBlob, clientTranscript = "") =>
+  assessPracticeWord(targetWord, "hi", audioBlob, clientTranscript);

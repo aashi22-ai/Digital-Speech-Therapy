@@ -8,6 +8,8 @@ const {
   getAdminOverview,
   getAdminExercises,
   lookupIpaSuggestion,
+  getSimilarWords,
+  assessPracticeWord,
   getHindiSimilarWords,
   assessHindiSimilarWord,
   createExercise,
@@ -30,6 +32,9 @@ router.use(protect);
 // Static sub-paths must be registered before the dynamic /:id route.
 router.get("/categories", getCategories);
 router.get("/languages", getLanguages);
+router.get("/similar-words", getSimilarWords);
+router.post("/similar-words", getSimilarWords);
+router.post("/assess-word", upload.single("audio"), assessPracticeWord);
 router.get("/hindi-similar-words", getHindiSimilarWords);
 router.post("/hindi-similar-words", getHindiSimilarWords);
 router.post("/assess-hindi-word", upload.single("audio"), assessHindiSimilarWord);

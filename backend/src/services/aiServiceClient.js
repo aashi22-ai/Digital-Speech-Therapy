@@ -2,7 +2,7 @@ const axios = require("axios");
 const fs = require("fs");
 const FormData = require("form-data");
 const { validateExactPhrase } = require("../utils/phraseValidator");
-const { generateDeterministicHindiSimilarWords } = require("../utils/hindiPhoneticsFallback");
+const { generateDeterministicSimilarWords } = require("../utils/similarWordsFallback");
 
 let rawAiUrl =
   process.env.AI_SERVICE_URL ||
@@ -249,25 +249,35 @@ const getPhonemeWordRecommendationsAI = async (payload) => {
   }
 };
 
-const getHindiSimilarWordsAI = async (targetText, focusWord = null, count = 6) => {
+const getSimilarWordsAI = async (
+  targetText,
+  language = "en",
+  focusWord = null,
+  count = 6
+) => {
+  const cleanLang = String(language || "en").split("-")[0].toLowerCase().trim();
   try {
     const response = await axios.post(
-      `${AI_SERVICE_URL}/ai/hindi/similar-words`,
+      `${AI_SERVICE_URL}/ai/similar-words`,
       {
         target_text: targetText,
+        language: cleanLang,
         focus_word: focusWord || null,
         count,
       },
-      { timeout: 15000 }
+      { timeout: 12000 }
     );
     if (response.data?.similar_words?.length > 0) {
       return response.data;
     }
   } catch (err) {
-    console.warn("AI Hindi similar-words fallback activated:", err.message);
+    console.warn(`AI similar-words fallback activated (${cleanLang}):`, err.message);
   }
-  return generateDeterministicHindiSimilarWords(targetText, focusWord, count);
+  return generateDeterministicSimilarWords(targetText, cleanLang, focusWord, count);
 };
+
+const getHindiSimilarWordsAI = (targetText, focusWord = null, count = 6) =>
+  getSimilarWordsAI(targetText, "hi", focusWord, count);
 
 module.exports = {
   transcribeAudio,
@@ -277,5 +287,6 @@ module.exports = {
   generatePersonalizedExercisesAI,
   lookupWordGuideAI,
   getPhonemeWordRecommendationsAI,
+  getSimilarWordsAI,
   getHindiSimilarWordsAI,
 };

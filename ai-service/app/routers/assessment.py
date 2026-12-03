@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from app.services.exercise_generator_service import generate_personalized_exercises
 from app.services.hindi_phonetics_service import generate_hindi_similar_words
+from app.services.similar_words_service import generate_similar_words
 from app.services.phoneme_assessment_service import assess_pronunciation_phonemes
 from app.services.pronunciation_guide_service import (
     lookup_word_guide,
@@ -43,6 +44,13 @@ class GuideRecommendationsRequest(BaseModel):
 
 class HindiSimilarWordsRequest(BaseModel):
     target_text: str
+    focus_word: Optional[str] = None
+    count: int = 6
+
+
+class SimilarWordsRequest(BaseModel):
+    target_text: str
+    language: str = "en"
     focus_word: Optional[str] = None
     count: int = 6
 
@@ -145,4 +153,23 @@ async def hindi_similar_words_endpoint(payload: HindiSimilarWordsRequest):
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Could not generate similar Hindi words: {str(e)}"
+        )
+
+
+@router.post("/similar-words")
+async def similar_words_endpoint(payload: SimilarWordsRequest):
+    """
+    Generates rhyming / phonetically similar practice words dynamically
+    for any supported language (en, es, fr, de, hi, it, ja).
+    """
+    try:
+        return generate_similar_words(
+            target_text=payload.target_text,
+            language=payload.language,
+            focus_word=payload.focus_word,
+            count=max(3, min(10, payload.count)),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Could not generate similar words: {str(e)}"
         )
