@@ -274,18 +274,32 @@ const FALLBACK_EXERCISES = [
   },
 ];
 
-// filters: { type, difficulty, category, language }
+// filters: { type, difficulty, category, language, search }
 export const getExercises = (filters = {}) => {
   const params = {};
   if (filters.type) params.type = filters.type;
   if (filters.difficulty) params.difficulty = filters.difficulty;
   if (filters.category) params.category = filters.category;
   if (filters.language) params.language = filters.language;
+  if (filters.search) params.search = filters.search;
+
+  const hasFilters = Object.keys(params).length > 0;
 
   return api
     .get("/exercises", { params })
-    .then((res) => (res.data?.length > 0 ? res.data : FALLBACK_EXERCISES))
-    .catch(() => {
+    .then((res) => {
+      if (Array.isArray(res.data)) {
+        if (res.data.length === 0 && !hasFilters && localStorage.getItem("token") === "demo-session-token") {
+          return FALLBACK_EXERCISES;
+        }
+        return res.data;
+      }
+      return [];
+    })
+    .catch((err) => {
+      if (err.response) {
+        throw err;
+      }
       let filtered = [...FALLBACK_EXERCISES];
       if (filters.language) filtered = filtered.filter((e) => e.language === filters.language);
       if (filters.difficulty) filtered = filtered.filter((e) => e.difficulty === filters.difficulty);
@@ -297,12 +311,11 @@ export const getExercises = (filters = {}) => {
 export const getCategories = () =>
   api
     .get("/exercises/categories")
-    .then((res) =>
-      res.data?.length > 0
-        ? res.data
-        : ["greetings", "introductions", "cafe-dining", "directions", "conversation", "tongue-twisters"]
-    )
-    .catch(() => ["greetings", "introductions", "cafe-dining", "directions", "conversation", "tongue-twisters"]);
+    .then((res) => (Array.isArray(res.data) ? res.data : []))
+    .catch((err) => {
+      if (err.response) return [];
+      return ["greetings", "introductions", "cafe-dining", "directions", "conversation", "tongue-twisters"];
+    });
 
 export const getLanguages = () =>
   api
@@ -314,13 +327,60 @@ export const getExerciseById = (id) =>
   api
     .get(`/exercises/${id}`)
     .then((res) => res.data)
-    .catch(() => {
+    .catch((err) => {
+      if (err.response) {
+        throw err;
+      }
       const found = FALLBACK_EXERCISES.find((e) => e._id === id);
       if (found) return found;
       return FALLBACK_EXERCISES[0];
     });
 
-export const createExercise = (exercise) =>
-  api.post("/exercises", exercise).then((res) => res.data);
+const toExercisePayload = (exercise) => {
+  if (exercise instanceof FormData) return exercise;
+  if (exercise?.referenceAudioFile instanceof File) {
+    const formData = new FormData();
+    Object.entries(exercise).forEach(([key, val]) => {
+      if (key === "referenceAudioFile") {
+        formData.append("referenceAudioFile", val);
+      } else if (val !== undefined && val !== null) {
+        formData.append(key, String(val));
+      }
+    });
+    return formData;
+  }
+  return exercise;
+};
 
-export const deleteExercise = (id) => api.delete(`/exercises/${id}`).then((res) => res.data);
+export const getAdminOverview = () =>
+  api.get("/exercises/admin/overview").then((res) => res.data);
+
+export const getAdminExercises = (filters = {}) => {
+  const params = {};
+  if (filters.difficulty) params.difficulty = filters.difficulty;
+  if (filters.category) params.category = filters.category;
+  if (filters.language) params.language = filters.language;
+  if (filters.status) params.status = filters.status;
+  if (filters.search) params.search = filters.search;
+
+  return api.get("/exercises/admin/all", { params }).then((res) => res.data);
+};
+
+export const lookupAdminIpa = (text, language = "en") =>
+  api
+    .get("/exercises/admin/lookup-ipa", { params: { text, language } })
+    .then((res) => res.data);
+
+export const createExercise = (exercise) =>
+  api.post("/exercises", toExercisePayload(exercise)).then((res) => res.data);
+
+export const updateExercise = (id, exercise) =>
+  api.put(`/exercises/${id}`, toExercisePayload(exercise)).then((res) => res.data);
+
+export const togglePublishExercise = (id, status) =>
+  api
+    .patch(`/exercises/${id}/publish`, status ? { status } : {})
+    .then((res) => res.data);
+
+export const deleteExercise = (id) =>
+  api.delete(`/exercises/${id}`).then((res) => res.data);

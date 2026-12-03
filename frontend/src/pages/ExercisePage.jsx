@@ -109,11 +109,43 @@ export default function ExercisePage() {
     }
   };
 
-  // Text-To-Speech (Pre-fetched backend audio proxy with Web Speech fallback)
+  // Text-To-Speech or admin reference audio playback
   const handleListen = (slow = false, textToSpeak = null) => {
     if (!exercise) return;
     playClickSound();
     const mode = slow ? "slow" : "normal";
+
+    if (!textToSpeak && exercise.referenceAudio) {
+      stopSpeech();
+      const base = api.defaults.baseURL || "/api";
+      const src =
+        /^https?:\/\//i.test(exercise.referenceAudio)
+          ? exercise.referenceAudio
+          : base.startsWith("http")
+          ? `${base.replace(/\/api\/?$/, "")}${exercise.referenceAudio}`
+          : exercise.referenceAudio;
+
+      const audio = new Audio(src);
+      audio.playbackRate = slow ? 0.75 : 1;
+      setSpeakingMode(mode);
+      audio.onended = () => setSpeakingMode(null);
+      audio.onerror = () => {
+        speakText(exercise.targetText, exercise.language, slow, {
+          onLoading: () => setSpeakingMode(mode),
+          onStart: () => setSpeakingMode(mode),
+          onEnd: () => setSpeakingMode(null),
+        });
+      };
+      audio.play().catch(() => {
+        speakText(exercise.targetText, exercise.language, slow, {
+          onLoading: () => setSpeakingMode(mode),
+          onStart: () => setSpeakingMode(mode),
+          onEnd: () => setSpeakingMode(null),
+        });
+      });
+      return;
+    }
+
     speakText(textToSpeak || exercise.targetText, exercise.language, slow, {
       onLoading: () => setSpeakingMode(mode),
       onStart: () => setSpeakingMode(mode),
@@ -499,10 +531,20 @@ export default function ExercisePage() {
                 "{exercise.targetText}"
               </p>
 
-              {/* Phonetic Pronunciation Guide */}
-              {exercise.phonetic && (
+              {/* Curriculum Instructions / Description */}
+              {exercise.description && (
+                <p className="text-xs font-medium text-slate-600 leading-relaxed">
+                  {exercise.description}
+                </p>
+              )}
+
+              {/* Phonetic / IPA Pronunciation Guide */}
+              {(exercise.ipaTranscription || exercise.phonetic) && (
                 <p className="text-xs font-bold text-duo-neutral italic">
-                  🗣️ Pronounce: <span className="text-duo-dark font-black">{exercise.phonetic}</span>
+                  🗣️ Pronounce:{" "}
+                  <span className="text-duo-dark font-black">
+                    {exercise.ipaTranscription || exercise.phonetic}
+                  </span>
                 </p>
               )}
 

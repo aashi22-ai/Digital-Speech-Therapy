@@ -130,6 +130,33 @@ export default function Dashboard() {
               >
                 Tongue Twisters
               </button>
+              {categories
+                .filter((cat) =>
+                  [
+                    "general-speech",
+                    "pronunciation",
+                    "articulation",
+                    "fluency",
+                    "phonetics",
+                    "vocabulary",
+                    "sentence-practice",
+                  ].includes(cat)
+                )
+                .map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() =>
+                      setSelectedCategory((prev) => (prev === cat ? "" : cat))
+                    }
+                    className={`text-xs font-black uppercase px-3 py-1.5 rounded-full border-2 transition whitespace-nowrap ${
+                      selectedCategory === cat
+                        ? "bg-duo-blue text-white border-duo-blue-dark"
+                        : "bg-slate-50 text-duo-dark border-duo-gray hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat.replace(/-/g, " ")}
+                  </button>
+                ))}
             </div>
 
             {loading ? (

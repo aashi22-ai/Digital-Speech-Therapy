@@ -4,23 +4,41 @@ const {
   getExerciseById,
   getCategories,
   getLanguages,
+  getReferenceAudio,
+  getAdminOverview,
+  getAdminExercises,
+  lookupIpaSuggestion,
   createExercise,
+  updateExercise,
+  togglePublishExercise,
   deleteExercise,
 } = require("../controllers/exerciseController");
 const { protect } = require("../middleware/authMiddleware");
 const { requireAdmin } = require("../middleware/adminMiddleware");
+const { referenceUpload } = require("../middleware/referenceUpload");
 
 const router = express.Router();
+
+// Public non-private curriculum reference audio stream (filename-sanitized to reference-audio dir only)
+router.get("/reference-audio/:filename", getReferenceAudio);
 
 router.use(protect);
 
 // Static sub-paths must be registered before the dynamic /:id route.
 router.get("/categories", getCategories);
 router.get("/languages", getLanguages);
+
+// Admin-only management & overview routes
+router.get("/admin/overview", requireAdmin, getAdminOverview);
+router.get("/admin/all", requireAdmin, getAdminExercises);
+router.get("/admin/lookup-ipa", requireAdmin, lookupIpaSuggestion);
+
 router.get("/", getExercises);
 router.get("/:id", getExerciseById);
 
-router.post("/", requireAdmin, createExercise);
+router.post("/", requireAdmin, referenceUpload.single("referenceAudioFile"), createExercise);
+router.put("/:id", requireAdmin, referenceUpload.single("referenceAudioFile"), updateExercise);
+router.patch("/:id/publish", requireAdmin, togglePublishExercise);
 router.delete("/:id", requireAdmin, deleteExercise);
 
 module.exports = router;

@@ -160,15 +160,48 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
     },
   ];
 
-  // Distribute exercises into units
-  const unitExercises = units.map((u, uIdx) => {
-    let matched = exercises.filter(u.matchCategory);
-    if (matched.length === 0) {
-      const sliceSize = Math.max(2, Math.ceil(exercises.length / units.length));
-      matched = exercises.slice(uIdx * sliceSize, (uIdx + 1) * sliceSize);
-    }
+  // Distribute exercises into units without dropping admin-added categories
+  const assignedIds = new Set();
+  const baseUnitExercises = units.map((u) => {
+    const matched = exercises.filter((ex) => {
+      if (assignedIds.has(ex._id)) return false;
+      if (u.matchCategory(ex)) {
+        assignedIds.add(ex._id);
+        return true;
+      }
+      return false;
+    });
     return matched;
   });
+
+  const unmatchedExercises = exercises.filter((ex) => !assignedIds.has(ex._id));
+  const activeUnits = [...units];
+  const unitExercises = [...baseUnitExercises];
+
+  if (unmatchedExercises.length > 0) {
+    activeUnits.push({
+      unitNumber: units.length + 1,
+      title: "Speech Curriculum & Guided Drills",
+      description:
+        "Targeted pronunciation, articulation, fluency, phonetics, and vocabulary exercises curated by your speech curriculum.",
+      color: "from-emerald-500 to-teal-600",
+      accent: "bg-duo-green",
+      guidebook: {
+        title: `Unit ${units.length + 1}: Targeted Speech Practice`,
+        tips: [
+          "Focus on Clear Phonemes: Slow down slightly on highlighted consonants and vowel transitions.",
+          "Listen Before Recording: Play the reference audio or TTS sample at slow speed if needed.",
+          "Consistent Effort: Practice difficult targets across multiple phrases to build muscle memory.",
+        ],
+        vocab: unmatchedExercises.slice(0, 4).map((ex) => ({
+          native: ex.title,
+          phonetic: ex.ipaTranscription || ex.phonetic || ex.category,
+          meaning: ex.difficulty,
+        })),
+      },
+    });
+    unitExercises.push(unmatchedExercises);
+  }
 
   let firstUnlockedFound = false;
 
@@ -186,7 +219,7 @@ export default function LearningPath({ exercises = [], currentLanguage = "en" })
 
   return (
     <div className="max-w-xl mx-auto py-6 px-4">
-      {units.map((unit, uIdx) => {
+      {activeUnits.map((unit, uIdx) => {
         const exercisesInUnit = unitExercises[uIdx] || [];
         if (exercisesInUnit.length === 0) return null;
         const isChestClaimed = unlockedChests.includes(uIdx);
