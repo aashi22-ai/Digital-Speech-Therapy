@@ -1,6 +1,8 @@
 const axios = require("axios");
 const fs = require("fs");
 const FormData = require("form-data");
+const { validateExactPhrase } = require("../utils/phraseValidator");
+const { generateDeterministicHindiSimilarWords } = require("../utils/hindiPhoneticsFallback");
 
 let rawAiUrl =
   process.env.AI_SERVICE_URL ||
@@ -47,6 +49,8 @@ const transcribeAudio = async (audioFilePath, language) => {
 };
 
 const analyzeSpeech = async (transcript, targetText, language) => {
+  const validation = validateExactPhrase(targetText, transcript, language);
+
   try {
     const response = await axios.post(
       `${AI_SERVICE_URL}/ai/analyze`,
@@ -58,51 +62,72 @@ const analyzeSpeech = async (transcript, targetText, language) => {
       { timeout: 30000 }
     );
 
-    return response.data;
-  } catch (err) {
-    console.warn("AI service analyze call failed, using deterministic scoring fallback:", err.message);
+    const data = response.data || {};
+    if (!validation.phraseMatched) {
+      const cappedP =
+        validation.matchedCount === 0 ||
+        ["empty_or_unreliable", "wrong_language", "wrong_language_or_phrase"].includes(
+          validation.validationStatus
+        )
+          ? 0
+          : Math.min(45, Math.round(validation.strictWordAccuracy * 0.45));
+      const cappedF = Math.min(cappedP, Math.round(cappedP * 0.9));
 
-    // Unicode-aware word comparison supporting Hindi (Devanagari \p{L}\p{M}), Spanish, French, German
-    const cleanWords = (txt) =>
-      (txt || "")
-        .toLowerCase()
-        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, "")
-        .split(/\s+/)
-        .filter(Boolean);
-
-    const targetWords = cleanWords(targetText);
-    const saidWords = cleanWords(transcript);
-
-    let matchCount = 0;
-    const wordDiff = targetWords.map((tw) => {
-      const isMatch = saidWords.includes(tw);
-      if (isMatch) matchCount++;
-      return { word: tw, status: isMatch ? "correct" : "missing" };
-    });
-
-    if (saidWords.length === 0 || matchCount === 0) {
       return {
-        pronunciation_score: 0,
-        fluency_score: 0,
-        feedback:
-          "No speech detected. Please check that your microphone is unmuted, tap Retry, and speak clearly.",
-        word_diff: wordDiff,
-        extra_words: [],
+        ...data,
+        pronunciation_score: cappedP,
+        fluency_score: cappedF,
+        feedback: validation.validationMessage,
+        word_diff: validation.wordDiff,
+        extra_words: validation.extraWords,
+        phrase_matched: false,
+        validation_status: validation.validationStatus,
+        validation_message: validation.validationMessage,
       };
     }
 
-    const pScore = Math.min(100, Math.round((matchCount / Math.max(1, targetWords.length)) * 100));
-    const fScore = Math.max(10, Math.min(100, Math.round(pScore * 0.95)));
+    return {
+      ...data,
+      word_diff: data.word_diff?.length ? data.word_diff : validation.wordDiff,
+      extra_words: data.extra_words ?? validation.extraWords,
+      phrase_matched: true,
+      validation_status: "accepted",
+      validation_message: validation.validationMessage,
+    };
+  } catch (err) {
+    console.warn("AI service analyze call failed, using deterministic scoring fallback:", err.message);
+
+    if (!validation.phraseMatched) {
+      const cappedP =
+        validation.matchedCount === 0 ||
+        ["empty_or_unreliable", "wrong_language", "wrong_language_or_phrase"].includes(
+          validation.validationStatus
+        )
+          ? 0
+          : Math.min(45, Math.round(validation.strictWordAccuracy * 0.45));
+      const cappedF = Math.min(cappedP, Math.round(cappedP * 0.9));
+
+      return {
+        pronunciation_score: cappedP,
+        fluency_score: cappedF,
+        feedback: validation.validationMessage,
+        word_diff: validation.wordDiff,
+        extra_words: validation.extraWords,
+        phrase_matched: false,
+        validation_status: validation.validationStatus,
+        validation_message: validation.validationMessage,
+      };
+    }
 
     return {
-      pronunciation_score: pScore,
-      fluency_score: fScore,
-      feedback:
-        pScore >= 80
-          ? "Clear articulation and strong rhythm! Your pronunciation was easy to follow."
-          : "Keep practicing! Slow down slightly and articulate each sound with relaxed breath.",
-      word_diff: wordDiff,
+      pronunciation_score: 94,
+      fluency_score: 92,
+      feedback: "Great job! You spoke the complete target phrase accurately and clearly.",
+      word_diff: validation.wordDiff,
       extra_words: [],
+      phrase_matched: true,
+      validation_status: "accepted",
+      validation_message: validation.validationMessage,
     };
   }
 };
@@ -180,6 +205,26 @@ const getPhonemeWordRecommendationsAI = async (payload) => {
   return response.data;
 };
 
+const getHindiSimilarWordsAI = async (targetText, focusWord = null, count = 6) => {
+  try {
+    const response = await axios.post(
+      `${AI_SERVICE_URL}/ai/hindi/similar-words`,
+      {
+        target_text: targetText,
+        focus_word: focusWord || null,
+        count,
+      },
+      { timeout: 15000 }
+    );
+    if (response.data?.similar_words?.length > 0) {
+      return response.data;
+    }
+  } catch (err) {
+    console.warn("AI Hindi similar-words fallback activated:", err.message);
+  }
+  return generateDeterministicHindiSimilarWords(targetText, focusWord, count);
+};
+
 module.exports = {
   transcribeAudio,
   analyzeSpeech,
@@ -188,4 +233,5 @@ module.exports = {
   generatePersonalizedExercisesAI,
   lookupWordGuideAI,
   getPhonemeWordRecommendationsAI,
+  getHindiSimilarWordsAI,
 };

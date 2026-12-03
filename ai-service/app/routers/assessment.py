@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.services.exercise_generator_service import generate_personalized_exercises
+from app.services.hindi_phonetics_service import generate_hindi_similar_words
 from app.services.phoneme_assessment_service import assess_pronunciation_phonemes
 from app.services.pronunciation_guide_service import (
     lookup_word_guide,
@@ -38,6 +39,12 @@ class GuideRecommendationsRequest(BaseModel):
     limit_per_phoneme: int = 8
     offset: int = 0
     exclude_words: List[str] = []
+
+
+class HindiSimilarWordsRequest(BaseModel):
+    target_text: str
+    focus_word: Optional[str] = None
+    count: int = 6
 
 
 @router.post("/assess-phonemes")
@@ -121,3 +128,21 @@ async def guide_recommendations_endpoint(payload: GuideRecommendationsRequest):
             exclude_words=payload.exclude_words,
         )
     }
+
+
+@router.post("/hindi/similar-words")
+async def hindi_similar_words_endpoint(payload: HindiSimilarWordsRequest):
+    """
+    Generates phonetically similar Hindi words in Devanagari script dynamically
+    for the target Hindi phrase or selected focus word.
+    """
+    try:
+        return generate_hindi_similar_words(
+            target_text=payload.target_text,
+            focus_word=payload.focus_word,
+            count=max(3, min(10, payload.count)),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Could not generate similar Hindi words: {str(e)}"
+        )

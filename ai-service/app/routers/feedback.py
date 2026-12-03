@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from app.schemas.feedback import AnalyzeRequest, AnalyzeResponse
 from app.services.llm_service import GeminiConfigurationError, generate_feedback
-from app.services.word_diff_service import compute_word_diff
+from app.services.word_diff_service import validate_exact_phrase
 
 router = APIRouter()
 
@@ -9,19 +9,39 @@ router = APIRouter()
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze(payload: AnalyzeRequest):
     """
-    Combines two independent, real computations:
-    1. A deterministic word-level diff (pure code, always accurate to
-       what was actually transcribed).
-    2. Real Gemini API scoring + feedback, grounded in that diff.
+    Strictly validates that the spoken transcript matches the complete target
+    phrase in the target language and order BEFORE awarding passing scores.
     """
     try:
-        diff_result = compute_word_diff(payload.target_text, payload.transcript)
+        validation = validate_exact_phrase(
+            payload.target_text, payload.transcript, payload.language
+        )
 
         diff_summary = ", ".join(
-            f'{item["word"]}={item["status"]}' for item in diff_result["word_diff"]
+            f'{item["word"]}={item["status"]}' for item in validation["word_diff"]
         )
-        if diff_result["extra_words"]:
-            diff_summary += f'. Extra words said: {", ".join(diff_result["extra_words"])}'
+        if validation["extra_words"]:
+            diff_summary += f'. Extra words said: {", ".join(validation["extra_words"])}'
+
+        if not validation["phrase_matched"]:
+            # Never pass or reward incomplete, reordered, extra-word, or wrong-language speech.
+            matched = validation["matched_count"]
+            if validation["validation_status"] in ("empty_or_unreliable", "wrong_language", "wrong_language_or_phrase") or matched == 0:
+                capped_p = 0.0
+            else:
+                capped_p = float(min(45, round(validation["strict_word_accuracy"] * 0.45)))
+
+            capped_f = float(min(capped_p, round(capped_p * 0.9)))
+            return {
+                "pronunciation_score": capped_p,
+                "fluency_score": capped_f,
+                "feedback": validation["validation_message"],
+                "word_diff": validation["word_diff"],
+                "extra_words": validation["extra_words"],
+                "phrase_matched": False,
+                "validation_status": validation["validation_status"],
+                "validation_message": validation["validation_message"],
+            }
 
         llm_result = generate_feedback(
             payload.transcript, payload.target_text, payload.language, diff_summary
@@ -33,6 +53,9 @@ async def analyze(payload: AnalyzeRequest):
 
     return {
         **llm_result,
-        "word_diff": diff_result["word_diff"],
-        "extra_words": diff_result["extra_words"],
+        "word_diff": validation["word_diff"],
+        "extra_words": validation["extra_words"],
+        "phrase_matched": True,
+        "validation_status": "accepted",
+        "validation_message": validation["validation_message"],
     }

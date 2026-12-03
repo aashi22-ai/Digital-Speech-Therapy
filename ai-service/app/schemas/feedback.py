@@ -19,3 +19,6 @@ class AnalyzeResponse(BaseModel):
     feedback: str
     word_diff: List[WordDiffItem] = []
     extra_words: List[str] = []
+    phrase_matched: bool = False
+    validation_status: str = "accepted"
+    validation_message: str = ""

@@ -6,7 +6,13 @@ const User = require("../models/User");
 const Attempt = require("../models/Attempt");
 const Progress = require("../models/Progress");
 const { referenceUploadDir } = require("../middleware/referenceUpload");
-const { lookupWordGuideAI } = require("../services/aiServiceClient");
+const {
+  lookupWordGuideAI,
+  getHindiSimilarWordsAI,
+  transcribeAudio,
+  analyzeSpeech,
+} = require("../services/aiServiceClient");
+const { validateExactPhrase } = require("../utils/phraseValidator");
 
 const VALID_DIFFICULTIES = new Set(["beginner", "intermediate", "advanced"]);
 const VALID_TYPES = new Set(["word", "sentence", "paragraph", "dialogue"]);
@@ -473,6 +479,67 @@ const deleteExercise = asyncHandler(async (req, res) => {
   res.json({ message: "Exercise deleted", id: req.params.id });
 });
 
+// POST /api/exercises/hindi-similar-words
+const getHindiSimilarWords = asyncHandler(async (req, res) => {
+  const targetText = String(req.body?.targetText || req.query?.targetText || "").trim();
+  const focusWord = req.body?.focusWord || req.query?.focusWord || null;
+  const count = Math.min(10, Math.max(3, Number(req.body?.count || req.query?.count) || 6));
+
+  if (!targetText && !focusWord) {
+    res.status(400);
+    throw new Error("targetText or focusWord is required for Hindi similar-word generation.");
+  }
+
+  const data = await getHindiSimilarWordsAI(targetText || String(focusWord), focusWord, count);
+  res.json(data);
+});
+
+// POST /api/exercises/assess-hindi-word (multipart audio + targetWord + clientTranscript)
+const assessHindiSimilarWord = asyncHandler(async (req, res) => {
+  const targetWord = String(req.body?.targetWord || "").trim();
+  if (!targetWord) {
+    res.status(400);
+    throw new Error("targetWord is required");
+  }
+
+  let transcript = "";
+  if (req.file?.path) {
+    try {
+      transcript = await transcribeAudio(req.file.path, "hi");
+    } catch {
+      transcript = String(req.body?.clientTranscript || "").trim();
+    }
+    fs.unlink(req.file.path, () => {});
+  }
+
+  if (!transcript && req.body?.clientTranscript) {
+    transcript = String(req.body.clientTranscript).trim();
+  }
+
+  const validation = validateExactPhrase(targetWord, transcript, "hi");
+  const analysis = await analyzeSpeech(transcript, targetWord, "hi");
+  const matched = Boolean(validation.phraseMatched);
+  const pScore = matched ? Number(analysis.pronunciation_score ?? 90) : 0;
+  const fScore = matched ? Number(analysis.fluency_score ?? 88) : 0;
+
+  res.json({
+    targetWord,
+    transcript,
+    phraseMatched: matched,
+    validationStatus: validation.validationStatus,
+    pronunciationScore: pScore,
+    fluencyScore: fScore,
+    passed: matched && pScore >= 70,
+    feedback: matched
+      ? analysis.feedback
+      : validation.validationStatus === "empty_or_unreliable"
+      ? "No clear Hindi word detected. Tap Listen (hi-IN) and try speaking the exact word again."
+      : `Incorrect pronunciation for "${targetWord}". Listen carefully and try speaking "${targetWord}" again.`,
+    wordDiff: validation.wordDiff,
+    extraWords: validation.extraWords,
+  });
+});
+
 module.exports = {
   getExercises,
   getExerciseById,
@@ -482,6 +549,8 @@ module.exports = {
   getAdminOverview,
   getAdminExercises,
   lookupIpaSuggestion,
+  getHindiSimilarWords,
+  assessHindiSimilarWord,
   createExercise,
   updateExercise,
   togglePublishExercise,

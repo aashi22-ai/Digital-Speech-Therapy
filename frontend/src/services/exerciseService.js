@@ -1,5 +1,7 @@
 import api from "./api";
 import { isGuestSession } from "../utils/guestAccess";
+import { generateClientHindiSimilarWords } from "../utils/hindiPhonetics";
+import { validateExactPhrase } from "../utils/phraseValidation";
 
 const FALLBACK_EXERCISES = [
   // ENGLISH
@@ -407,3 +409,51 @@ export const togglePublishExercise = (id, status) =>
 
 export const deleteExercise = (id) =>
   api.delete(`/exercises/${id}`).then((res) => res.data);
+
+export const getHindiSimilarWords = (targetText, focusWord = null, count = 6) => {
+  if (isGuestSession()) {
+    return Promise.resolve(generateClientHindiSimilarWords(targetText, focusWord, count));
+  }
+  return api
+    .post("/exercises/hindi-similar-words", { targetText, focusWord, count })
+    .then((res) => res.data)
+    .catch(() => generateClientHindiSimilarWords(targetText, focusWord, count));
+};
+
+export const assessHindiSimilarWord = async (targetWord, audioBlob, clientTranscript = "") => {
+  if (isGuestSession()) {
+    const transcript = (clientTranscript || "").trim();
+    const validation = validateExactPhrase(targetWord, transcript, "hi");
+    const matched = Boolean(validation.phraseMatched);
+    return {
+      targetWord,
+      transcript,
+      phraseMatched: matched,
+      validationStatus: validation.validationStatus,
+      pronunciationScore: matched ? 94 : 0,
+      fluencyScore: matched ? 92 : 0,
+      passed: matched,
+      feedback: matched
+        ? `Great! You pronounced "${targetWord}" accurately.`
+        : validation.validationStatus === "empty_or_unreliable"
+        ? `No clear Hindi speech detected for "${targetWord}". Tap Listen and try again.`
+        : `Incorrect pronunciation for "${targetWord}". Listen carefully and try speaking "${targetWord}" again.`,
+      wordDiff: validation.wordDiff,
+      extraWords: validation.extraWords,
+    };
+  }
+
+  const formData = new FormData();
+  if (audioBlob) {
+    formData.append("audio", audioBlob, "hindi-word.webm");
+  }
+  formData.append("targetWord", targetWord);
+  if (clientTranscript && clientTranscript.trim()) {
+    formData.append("clientTranscript", clientTranscript.trim());
+  }
+
+  const res = await api.post("/exercises/assess-hindi-word", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+};

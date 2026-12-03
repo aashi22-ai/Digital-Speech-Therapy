@@ -35,7 +35,9 @@ import {
 import DuoMascot from "../components/mascot/DuoMascot";
 import WordDiffDisplay from "../components/progress/WordDiffDisplay";
 import PhonemeBreakdownPill from "../components/insights/PhonemeBreakdownPill";
+import HindiSimilarWordsPanel from "../components/exercise/HindiSimilarWordsPanel";
 import { speakText, prefetchSpeech, stopSpeech } from "../utils/tts";
+import { validateExactPhrase } from "../utils/phraseValidation";
 
 const MAX_RECORDING_SECONDS = 10;
 const MIN_RECORDING_SECONDS = 1;
@@ -353,23 +355,70 @@ export default function ExercisePage() {
         id,
         clientTranscriptRef.current
       );
+
+      const recognizedTranscript =
+        result.attempt?.transcript ?? clientTranscriptRef.current ?? "";
+      const clientValidation = validateExactPhrase(
+        exercise.targetText,
+        recognizedTranscript,
+        exercise.language
+      );
+      const phraseMatched =
+        result.score?.phraseMatched === false
+          ? false
+          : Boolean(clientValidation.phraseMatched);
+
+      let pScore = Number(result.score?.pronunciationScore ?? 0);
+      let fScore = Number(result.score?.fluencyScore ?? 0);
+
+      if (!phraseMatched) {
+        pScore =
+          clientValidation.matchedCount === 0 ||
+          ["empty_or_unreliable", "wrong_language", "wrong_language_or_phrase"].includes(
+            clientValidation.validationStatus
+          )
+            ? 0
+            : Math.min(45, pScore);
+        fScore = Math.min(pScore, fScore);
+        result.score = {
+          ...result.score,
+          pronunciationScore: pScore,
+          fluencyScore: fScore,
+          aiFeedback:
+            result.score?.validationMessage || clientValidation.validationMessage,
+          wordDiff: result.score?.wordDiff?.length
+            ? result.score.wordDiff
+            : clientValidation.wordDiff,
+          extraWords: result.score?.extraWords ?? clientValidation.extraWords,
+          phraseMatched: false,
+          validationStatus:
+            result.score?.validationStatus || clientValidation.validationStatus,
+          validationMessage:
+            result.score?.validationMessage || clientValidation.validationMessage,
+        };
+      } else {
+        result.score = {
+          ...result.score,
+          phraseMatched: true,
+        };
+      }
+
       setResultData(result);
 
-      const pScore = result.score?.pronunciationScore ?? 85;
-      const fScore = result.score?.fluencyScore ?? 85;
       const combined = (pScore + fScore) / 2;
+      const passed = phraseMatched && pScore >= 70 && combined >= 70;
 
-      // Apply Gamification Reward
-      const xpEarned = result.gamification?.xpEarned ?? (combined >= 90 ? 25 : combined >= 75 ? 15 : 10);
-      applyAttemptReward({
-        xpEarned,
-        pronunciationScore: pScore,
-        fluencyScore: fScore,
-        exerciseId: id,
-        serverCompletedExercises: result.gamification?.completedExercises,
-      });
-
-      if (combined >= 70) {
+      if (passed) {
+        const xpEarned =
+          result.gamification?.xpEarned ??
+          (combined >= 90 ? 25 : combined >= 75 ? 15 : 10);
+        applyAttemptReward({
+          xpEarned,
+          pronunciationScore: pScore,
+          fluencyScore: fScore,
+          exerciseId: id,
+          serverCompletedExercises: result.gamification?.completedExercises,
+        });
         playSuccessSound();
         confetti({
           particleCount: 70,
@@ -391,6 +440,7 @@ export default function ExercisePage() {
   };
 
   const handleContinue = () => {
+    if (!isPassed) return;
     playClickSound();
     if (resultData) {
       navigate(`/results/${resultData.attempt._id}`, { state: resultData });
@@ -456,9 +506,14 @@ export default function ExercisePage() {
   }
 
   const combinedScore = resultData
-    ? ((resultData.score?.pronunciationScore ?? 80) + (resultData.score?.fluencyScore ?? 80)) / 2
+    ? ((resultData.score?.pronunciationScore ?? 0) + (resultData.score?.fluencyScore ?? 0)) / 2
     : 0;
-  const isPassed = combinedScore >= 70;
+  const isPassed = Boolean(
+    resultData &&
+      resultData.score?.phraseMatched !== false &&
+      (resultData.score?.pronunciationScore ?? 0) >= 70 &&
+      combinedScore >= 70
+  );
 
   return (
     <div className="min-h-screen bg-white flex flex-col justify-between select-none">
@@ -613,6 +668,11 @@ export default function ExercisePage() {
           </div>
         </div>
 
+        {/* Dynamic Phonetic Similar-Sounding Words Practice for Hindi Exercises */}
+        {exercise.language === "hi" && (
+          <HindiSimilarWordsPanel targetText={exercise.targetText} />
+        )}
+
         {/* Recording Console */}
         <div className="flex flex-col items-center justify-center space-y-3 pt-1">
           {error && (
@@ -718,10 +778,12 @@ export default function ExercisePage() {
                   >
                     {isPassed
                       ? "Awesome! You nailed it!"
-                      : resultData.score?.pronunciationScore === 0 &&
-                        resultData.score?.fluencyScore === 0
-                      ? "No speech detected"
-                      : "Keep practicing! Speech takes time."}
+                      : resultData.score?.validationStatus === "empty_or_unreliable" ||
+                        (resultData.score?.pronunciationScore === 0 &&
+                          resultData.score?.fluencyScore === 0 &&
+                          !resultData.attempt?.transcript)
+                      ? "No clear speech detected"
+                      : "Incorrect phrase. Please speak the exact sentence shown above."}
                   </h3>
                   <p className="text-xs font-bold text-duo-dark">
                     Pronunciation: {resultData.score?.pronunciationScore ?? 0}% · Fluency:{" "}
@@ -792,20 +854,30 @@ export default function ExercisePage() {
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="btn-duo-gray text-duo-dark font-black text-sm px-5 py-3.5 flex items-center gap-2 hover:bg-slate-100 transition shadow-xs"
+                  className={
+                    isPassed
+                      ? "btn-duo-gray text-duo-dark font-black text-sm px-5 py-3.5 flex items-center gap-2 hover:bg-slate-100 transition shadow-xs"
+                      : "btn-duo-yellow text-slate-900 font-black text-sm px-6 py-3.5 flex items-center gap-2 transition shadow-xs"
+                  }
                   title="Retry this phrase to improve your score"
                 >
-                  <RotateCcw className="w-4 h-4 stroke-[3] text-duo-neutral" />
+                  <RotateCcw className="w-4 h-4 stroke-[3]" />
                   <span>RETRY</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleContinue}
+                  disabled={!isPassed}
                   className={
                     isPassed
                       ? "btn-duo-yellow text-slate-900 font-black text-base px-8 py-3.5"
-                      : "btn-duo-red text-white font-black text-base px-8 py-3.5"
+                      : "rounded-2xl bg-slate-200 text-slate-400 border-2 border-slate-300 font-black text-base px-8 py-3.5 flex items-center gap-2 cursor-not-allowed opacity-70"
+                  }
+                  title={
+                    isPassed
+                      ? "Continue to results"
+                      : "Speak the exact target phrase accurately to unlock Continue"
                   }
                 >
                   <span>CONTINUE</span>

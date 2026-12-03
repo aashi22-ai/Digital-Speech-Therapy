@@ -24,6 +24,9 @@ const scoreSchema = new mongoose.Schema(
     // to what was actually transcribed.
     wordDiff: { type: [wordDiffItemSchema], default: [] },
     extraWords: { type: [String], default: [] },
+    phraseMatched: { type: Boolean, default: true },
+    validationStatus: { type: String, default: "accepted" },
+    validationMessage: { type: String, default: "" },
   },
   { timestamps: true }
 );

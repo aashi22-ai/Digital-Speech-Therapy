@@ -68,9 +68,12 @@ def _transcribe_with_gemini(
         )
     else:
         prompt = (
-            f"Transcribe the exact spoken words in this audio verbatim in {lang_label}. "
-            "Do NOT translate into another language. Do NOT add quotes, labels, or commentary. "
-            "Return ONLY the exact transcribed text. If the audio is silent or contains no intelligible speech, return an empty string."
+            f"Transcribe the EXACT words spoken in this audio verbatim in the language actually spoken by the speaker. "
+            f"The expected practice language is {lang_label}. "
+            f"If the speaker speaks {lang_label}, transcribe accurately in {lang_label}. "
+            "CRITICAL: If the speaker speaks a DIFFERENT language (for example English instead of French), transcribe the spoken words verbatim in the language actually spoken. "
+            "NEVER translate words from another language into the expected language, and NEVER guess or insert words that were not actually spoken. "
+            "Do NOT add quotes, labels, or commentary. If the audio is silent or contains no intelligible speech, return an empty string."
         )
 
     client = genai.Client(api_key=config.GEMINI_API_KEY)

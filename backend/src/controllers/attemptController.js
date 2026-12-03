@@ -8,9 +8,10 @@ const {
   analyzeSpeech,
   assessPhonemes,
 } = require("../services/aiServiceClient");
-const {
-  recordAndAnalyzePhonemeAttempt,
-} = require("../services/patternDetectionService");
+  const {
+    recordAndAnalyzePhonemeAttempt,
+  } = require("../services/patternDetectionService");
+  const { validateExactPhrase } = require("../utils/phraseValidator");
 
 // POST /api/attempts (multipart form-data: audio file + exerciseId)
 // Orchestrates: save audio -> transcribe (ASR, language-aware) ->
@@ -97,22 +98,47 @@ const createAttempt = asyncHandler(async (req, res) => {
     }
   }
 
+  const validation = validateExactPhrase(exercise.targetText, transcript, exercise.language);
+  const phraseMatched = Boolean(validation.phraseMatched);
+
+  const rawP = Number(analysis.pronunciation_score ?? 0);
+  const rawF = Number(analysis.fluency_score ?? 0);
+  const finalPronunciationScore = phraseMatched
+    ? rawP
+    : validation.matchedCount === 0 ||
+      ["empty_or_unreliable", "wrong_language", "wrong_language_or_phrase"].includes(
+        validation.validationStatus
+      )
+    ? 0
+    : Math.min(45, rawP);
+  const finalFluencyScore = phraseMatched
+    ? rawF
+    : Math.min(finalPronunciationScore, rawF);
+  const finalFeedback = phraseMatched ? analysis.feedback : validation.validationMessage;
+
   const score = await Score.create({
     attemptId: attempt._id,
-    pronunciationScore: analysis.pronunciation_score,
-    fluencyScore: analysis.fluency_score,
-    aiFeedback: analysis.feedback,
-    wordDiff: analysis.word_diff || [],
-    extraWords: analysis.extra_words || [],
+    pronunciationScore: finalPronunciationScore,
+    fluencyScore: finalFluencyScore,
+    aiFeedback: finalFeedback,
+    wordDiff: analysis.word_diff?.length ? analysis.word_diff : validation.wordDiff,
+    extraWords: analysis.extra_words ?? validation.extraWords,
+    phraseMatched,
+    validationStatus: validation.validationStatus,
+    validationMessage: validation.validationMessage,
   });
 
-  const combinedScore = (analysis.pronunciation_score + analysis.fluency_score) / 2;
+  const combinedScore = (finalPronunciationScore + finalFluencyScore) / 2;
+  const exercisePassed = phraseMatched && finalPronunciationScore >= 70 && combinedScore >= 70;
   let progress = await Progress.findOne({ userId: req.user._id });
 
-  // Calculate XP earned (Duo Speech style)
-  let xpEarned = 10;
-  if (analysis.pronunciation_score >= 80) xpEarned += 5;
-  if (combinedScore >= 90) xpEarned += 5;
+  // Only award XP/gems/completion when the exact target phrase was spoken accurately
+  let xpEarned = 0;
+  if (exercisePassed) {
+    xpEarned = 10;
+    if (finalPronunciationScore >= 80) xpEarned += 5;
+    if (combinedScore >= 90) xpEarned += 5;
+  }
 
   const now = new Date();
   const todayStr = now.toISOString().split("T")[0];
@@ -127,9 +153,9 @@ const createAttempt = asyncHandler(async (req, res) => {
       weeklyXp: xpEarned,
       streak: 1,
       lastStreakDate: now,
-      gems: 155,
+      gems: exercisePassed ? 155 : 150,
       hearts: combinedScore < 50 ? 4 : 5,
-      completedExercises: [exercise._id],
+      completedExercises: exercisePassed ? [exercise._id] : [],
     });
   } else {
     const newTotal = progress.totalAttempts + 1;
@@ -167,19 +193,22 @@ const createAttempt = asyncHandler(async (req, res) => {
     }
 
     // Hearts calculation
-    if (combinedScore < 50) {
+    if (!exercisePassed && combinedScore < 50 && phraseMatched) {
       progress.hearts = Math.max(0, (progress.hearts ?? 5) - 1);
-    } else if (combinedScore >= 85 && (progress.hearts ?? 5) < 5) {
+    } else if (exercisePassed && combinedScore >= 85 && (progress.hearts ?? 5) < 5) {
       progress.hearts = Math.min(5, (progress.hearts ?? 5) + 1);
     }
 
     // Gems reward
-    const gemsAwarded = combinedScore >= 80 ? 15 : 5;
+    const gemsAwarded = exercisePassed ? (combinedScore >= 80 ? 15 : 5) : 0;
     progress.gems = (progress.gems || 0) + gemsAwarded;
 
     // Completed exercises set
     if (!progress.completedExercises) progress.completedExercises = [];
-    if (!progress.completedExercises.some((id) => id.toString() === exercise._id.toString())) {
+    if (
+      exercisePassed &&
+      !progress.completedExercises.some((id) => id.toString() === exercise._id.toString())
+    ) {
       progress.completedExercises.push(exercise._id);
     }
 

@@ -8,6 +8,8 @@ const {
   getAdminOverview,
   getAdminExercises,
   lookupIpaSuggestion,
+  getHindiSimilarWords,
+  assessHindiSimilarWord,
   createExercise,
   updateExercise,
   togglePublishExercise,
@@ -16,6 +18,7 @@ const {
 const { protect } = require("../middleware/authMiddleware");
 const { requireAdmin } = require("../middleware/adminMiddleware");
 const { referenceUpload } = require("../middleware/referenceUpload");
+const upload = require("../middleware/upload");
 
 const router = express.Router();
 
@@ -27,6 +30,9 @@ router.use(protect);
 // Static sub-paths must be registered before the dynamic /:id route.
 router.get("/categories", getCategories);
 router.get("/languages", getLanguages);
+router.get("/hindi-similar-words", getHindiSimilarWords);
+router.post("/hindi-similar-words", getHindiSimilarWords);
+router.post("/assess-hindi-word", upload.single("audio"), assessHindiSimilarWord);
 
 // Admin-only management & overview routes
 router.get("/admin/overview", requireAdmin, getAdminOverview);

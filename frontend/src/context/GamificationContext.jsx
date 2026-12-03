@@ -35,6 +35,21 @@ export function GamificationProvider({ children }) {
 
   const syncProgress = async () => {
     if (!user) return;
+    if (localStorage.getItem("token") === "demo-session-token") {
+      const local = localStorage.getItem(`duo_prog_${user._id}`);
+      if (local) {
+        try {
+          const parsed = JSON.parse(local);
+          setXp(parsed.xp || 0);
+          setStreak(parsed.streak || 1);
+          setHearts(parsed.hearts ?? 5);
+          setGems(parsed.gems || 150);
+          setCompletedExercises(parsed.completedExercises || []);
+          setUnlockedChests(parsed.unlockedChests || []);
+        } catch {}
+      }
+      return;
+    }
     try {
       const res = await api.get(`/progress/${user._id}`);
       const data = res.data;

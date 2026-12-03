@@ -1,6 +1,7 @@
 import api from "./api";
 import { getExerciseById } from "./exerciseService";
 import { isGuestExerciseAllowed, recordGuestExerciseUsage } from "../utils/guestAccess";
+import { validateExactPhrase } from "../utils/phraseValidation";
 
 export const submitAttempt = async (audioBlob, exerciseId, clientTranscript = "") => {
   const token = localStorage.getItem("token");
@@ -38,32 +39,41 @@ export const submitAttempt = async (audioBlob, exerciseId, clientTranscript = ""
   recordGuestExerciseUsage(exerciseId);
 
   const exercise = await getExerciseById(exerciseId);
-  const targetText = exercise?.targetText || "Hello, how are you doing today?";
-  const words = targetText.split(/\s+/).filter(Boolean);
+  const targetText = exercise?.targetText || "";
+  const recognizedText = (clientTranscript || "").trim();
+  const validation = validateExactPhrase(targetText, recognizedText, exercise?.language || "en");
 
-  const wordDiff = words.map((w, idx) => ({
-    word: w,
-    status: idx === words.length - 1 ? "different" : "correct",
-  }));
-
-  const pScore = 92;
-  const fScore = 88;
+  const phraseMatched = Boolean(validation.phraseMatched);
+  const pScore = phraseMatched
+    ? 94
+    : validation.matchedCount === 0 ||
+      ["empty_or_unreliable", "wrong_language", "wrong_language_or_phrase"].includes(
+        validation.validationStatus
+      )
+    ? 0
+    : Math.min(45, Math.round(validation.strictWordAccuracy * 0.45));
+  const fScore = phraseMatched ? 92 : Math.min(pScore, Math.round(pScore * 0.9));
 
   return {
     attempt: {
       _id: `demo-attempt-${Date.now()}`,
-      transcript: clientTranscript.trim() || targetText,
+      transcript: recognizedText,
       createdAt: new Date().toISOString(),
     },
     score: {
       pronunciationScore: pScore,
       fluencyScore: fScore,
-      aiFeedback: `Superb delivery! Your rhythm and vowel articulation were clear throughout "${targetText.slice(0, 30)}...". Keep up the great practice!`,
-      wordDiff,
-      extraWords: [],
+      aiFeedback: phraseMatched
+        ? `Clear articulation! You spoke "${targetText.slice(0, 40)}" accurately in the expected language.`
+        : validation.validationMessage,
+      wordDiff: validation.wordDiff,
+      extraWords: validation.extraWords,
+      phraseMatched,
+      validationStatus: validation.validationStatus,
+      validationMessage: validation.validationMessage,
     },
     gamification: {
-      xpEarned: 15,
+      xpEarned: phraseMatched ? 15 : 0,
       totalXp: 140,
       streak: 1,
       hearts: 5,
