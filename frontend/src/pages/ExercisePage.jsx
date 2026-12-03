@@ -78,6 +78,7 @@ export default function ExercisePage() {
   const streamRef = useRef(null);
   const clientTranscriptRef = useRef("");
   const recognitionRef = useRef(null);
+  const refAudioRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -132,7 +133,20 @@ export default function ExercisePage() {
     };
   }, [id]);
 
+  const stopReferenceAudio = () => {
+    if (refAudioRef.current) {
+      try {
+        refAudioRef.current.onended = null;
+        refAudioRef.current.onerror = null;
+        refAudioRef.current.pause();
+        refAudioRef.current.currentTime = 0;
+      } catch {}
+      refAudioRef.current = null;
+    }
+  };
+
   const cleanUpAudio = () => {
+    stopReferenceAudio();
     clearInterval(timerRef.current);
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     if (streamRef.current) {
@@ -153,6 +167,10 @@ export default function ExercisePage() {
     if (!exercise) return;
     playClickSound();
     const mode = slow ? "slow" : "normal";
+    const phrase = textToSpeak || exercise.targetText;
+    const lang = (exercise.language || "en").toLowerCase();
+
+    stopReferenceAudio();
 
     if (!textToSpeak && exercise.referenceAudio) {
       stopSpeech();
@@ -165,18 +183,44 @@ export default function ExercisePage() {
           : exercise.referenceAudio;
 
       const audio = new Audio(src);
+      refAudioRef.current = audio;
       audio.playbackRate = slow ? 0.75 : 1;
       setSpeakingMode(mode);
-      audio.onended = () => setSpeakingMode(null);
+
+      let started = false;
+      const fallbackTimer = setTimeout(() => {
+        if (!started) {
+          stopReferenceAudio();
+          speakText(phrase, lang, slow, {
+            onLoading: () => setSpeakingMode(mode),
+            onStart: () => setSpeakingMode(mode),
+            onEnd: () => setSpeakingMode(null),
+          });
+        }
+      }, 3000);
+
+      audio.onplaying = () => {
+        started = true;
+        clearTimeout(fallbackTimer);
+      };
+      audio.onended = () => {
+        clearTimeout(fallbackTimer);
+        if (refAudioRef.current === audio) refAudioRef.current = null;
+        setSpeakingMode(null);
+      };
       audio.onerror = () => {
-        speakText(exercise.targetText, exercise.language, slow, {
+        clearTimeout(fallbackTimer);
+        stopReferenceAudio();
+        speakText(phrase, lang, slow, {
           onLoading: () => setSpeakingMode(mode),
           onStart: () => setSpeakingMode(mode),
           onEnd: () => setSpeakingMode(null),
         });
       };
       audio.play().catch(() => {
-        speakText(exercise.targetText, exercise.language, slow, {
+        clearTimeout(fallbackTimer);
+        stopReferenceAudio();
+        speakText(phrase, lang, slow, {
           onLoading: () => setSpeakingMode(mode),
           onStart: () => setSpeakingMode(mode),
           onEnd: () => setSpeakingMode(null),
@@ -185,7 +229,7 @@ export default function ExercisePage() {
       return;
     }
 
-    speakText(textToSpeak || exercise.targetText, exercise.language, slow, {
+    speakText(phrase, lang, slow, {
       onLoading: () => setSpeakingMode(mode),
       onStart: () => setSpeakingMode(mode),
       onEnd: () => setSpeakingMode(null),

@@ -32,6 +32,7 @@ import {
 } from "../services/exerciseService";
 import DuoSidebar from "../components/common/DuoSidebar";
 import DuoHeader from "../components/common/DuoHeader";
+import { speakText } from "../utils/tts";
 
 const CATEGORY_OPTIONS = [
   { value: "general-speech", label: "General Speech" },
@@ -888,6 +889,25 @@ export default function AdminPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (ex.referenceAudio) {
+                              const audio = new Audio(resolveAudioSrc(ex.referenceAudio));
+                              audio.play().catch(() =>
+                                speakText(ex.targetText, ex.language || "en", false)
+                              );
+                            } else {
+                              speakText(ex.targetText, ex.language || "en", false);
+                            }
+                          }}
+                          className="px-3 py-2 rounded-2xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-black text-duo-blue flex items-center gap-1.5 transition"
+                          title="Listen to pronunciation"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>Listen</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleTogglePublish(ex)}

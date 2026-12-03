@@ -84,20 +84,40 @@ router.get("/", async (req, res) => {
     const buffers = [];
 
     for (const chunk of chunks) {
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(
-        chunk
-      )}&tl=${encodeURIComponent(tl)}&client=tw-ob&ttsspeed=${ttsspeed}`;
+      const candidateUrls = [
+        `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(
+          chunk
+        )}&tl=${encodeURIComponent(tl)}&client=tw-ob&ttsspeed=${ttsspeed}`,
+        `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(
+          chunk
+        )}&tl=${encodeURIComponent(tl)}&client=gtx&ttsspeed=${ttsspeed}`,
+      ];
 
-      const response = await axios.get(url, {
-        responseType: "arraybuffer",
-        timeout: 10000,
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        },
-      });
+      let fetched = null;
+      for (const url of candidateUrls) {
+        try {
+          const response = await axios.get(url, {
+            responseType: "arraybuffer",
+            timeout: 4500,
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            },
+          });
+          const ct = String(response.headers?.["content-type"] || "").toLowerCase();
+          if (ct.includes("audio") && response.data && response.data.byteLength > 100) {
+            fetched = Buffer.from(response.data);
+            break;
+          }
+        } catch {
+          // Try next endpoint
+        }
+      }
 
-      buffers.push(Buffer.from(response.data));
+      if (!fetched) {
+        throw new Error("No valid audio stream returned from TTS upstream");
+      }
+      buffers.push(fetched);
     }
 
     const audioBuffer = Buffer.concat(buffers);
