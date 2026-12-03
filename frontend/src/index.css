@@ -161,3 +161,40 @@
   transform-origin: bottom center;
   animation: gridHorizonMove 4s linear infinite;
 }
+
+/* VocalEase Dark Futuristic AI Login Styles */
+.font-display {
+  font-family: 'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.font-sans-ui {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@keyframes panelRiseFade {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ambientDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.animate-panel-enter {
+  animation: panelRiseFade 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ambient-drift {
+  animation: ambientDrift 12s ease-in-out infinite;
+}
