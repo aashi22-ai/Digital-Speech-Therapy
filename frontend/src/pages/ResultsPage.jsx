@@ -13,6 +13,10 @@ export default function ResultsPage() {
   const { streak } = useGamification();
 
   useEffect(() => {
+    if (!state || state.score?.phraseMatched === false) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
     // Duo Speech Confetti Blast & Fanfare Chime on complete
     playFanfareSound();
     confetti({
@@ -20,9 +24,9 @@ export default function ResultsPage() {
       spread: 70,
       origin: { y: 0.5 },
     });
-  }, []);
+  }, [state, navigate]);
 
-  if (!state) {
+  if (!state || state.score?.phraseMatched === false) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 select-none">
         <div className="text-center space-y-4 max-w-sm">

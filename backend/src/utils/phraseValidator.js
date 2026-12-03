@@ -114,7 +114,7 @@ function validateExactPhrase(targetText = "", transcript = "", language = "en") 
     return {
       phraseMatched: false,
       validationStatus: "wrong_language",
-      validationMessage: "Incorrect speech. Please speak the exact sentence shown above.",
+      validationMessage: "Incorrect speech detected. Please speak the exact phrase shown above.",
       wordDiff: targetWords.map((w) => ({ word: w, status: "different" })),
       extraWords: saidWords,
       strictWordAccuracy: 0,
@@ -151,22 +151,20 @@ function validateExactPhrase(targetText = "", transcript = "", language = "en") 
   const sortedSaid = [...saidWords].sort().join(" ");
 
   let validationStatus = "wrong_words";
-  let validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
+  let validationMessage = "Incorrect speech detected. Please speak the exact phrase shown above.";
 
   if (sortedTarget === sortedSaid && targetWords.join(" ") !== saidWords.join(" ")) {
     validationStatus = "wrong_order";
-    validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
+    validationMessage = "Incorrect speech detected. Please speak the exact phrase shown above.";
   } else if (extraCount > 0 && missingCount === 0 && differentCount === 0) {
     validationStatus = "extra_words";
-    validationMessage =
-      "Incorrect speech. Please speak the exact sentence shown above (avoid extra words).";
+    validationMessage = "Incorrect speech detected. Please speak the exact phrase shown above.";
   } else if (correctCount / Math.max(1, expectedCount) < 0.35) {
     validationStatus = "wrong_language_or_phrase";
-    validationMessage = "Incorrect speech. Please speak the exact sentence shown above.";
+    validationMessage = "Incorrect speech detected. Please speak the exact phrase shown above.";
   } else if (missingCount > 0 && extraCount === 0 && differentCount === 0) {
     validationStatus = "incomplete";
-    validationMessage =
-      "Incorrect speech. Please speak the complete exact sentence shown above.";
+    validationMessage = "Incorrect speech detected. Please speak the exact phrase shown above.";
   }
 
   return {

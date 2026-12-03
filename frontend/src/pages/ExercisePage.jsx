@@ -80,10 +80,23 @@ export default function ExercisePage() {
   const recognitionRef = useRef(null);
 
   useEffect(() => {
+    let active = true;
+    stopSpeech();
+    cleanUpAudio();
+    setIsRecording(false);
+    setResultData(null);
+    setRecordedBlob(null);
+    setAudioURL(null);
+    setEvaluating(false);
+    setRecordingSeconds(0);
+    secondsRef.current = 0;
+    clientTranscriptRef.current = "";
+
     if (isGuestSession() && !isGuestExerciseAllowed(id)) {
       setGuestLocked(true);
       setLoading(false);
       return () => {
+        active = false;
         stopSpeech();
         cleanUpAudio();
       };
@@ -97,6 +110,7 @@ export default function ExercisePage() {
 
     getExerciseById(id)
       .then((data) => {
+        if (!active) return;
         setExercise(data);
         recordGuestExerciseUsage(data?._id || id);
         if (data?.targetText) {
@@ -104,11 +118,15 @@ export default function ExercisePage() {
         }
       })
       .catch((err) => {
+        if (!active) return;
         setError(err.response?.data?.message || "Could not load this speech exercise.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
+      active = false;
       stopSpeech();
       cleanUpAudio();
     };
@@ -505,12 +523,21 @@ export default function ExercisePage() {
     );
   }
 
+  const renderValidation =
+    resultData && exercise?.targetText
+      ? validateExactPhrase(
+          exercise.targetText,
+          resultData.attempt?.transcript ?? "",
+          exercise.language
+        )
+      : null;
   const combinedScore = resultData
     ? ((resultData.score?.pronunciationScore ?? 0) + (resultData.score?.fluencyScore ?? 0)) / 2
     : 0;
   const isPassed = Boolean(
     resultData &&
-      resultData.score?.phraseMatched !== false &&
+      renderValidation?.phraseMatched &&
+      resultData.score?.phraseMatched === true &&
       (resultData.score?.pronunciationScore ?? 0) >= 70 &&
       combinedScore >= 70
   );
@@ -784,7 +811,7 @@ export default function ExercisePage() {
                           ? "Awesome! You nailed it!"
                           : !hasRecognizedSpeech
                           ? "No speech detected. Please try speaking again."
-                          : "Incorrect speech. Please speak the exact sentence shown above."}
+                          : "Incorrect speech detected. Please speak the exact phrase shown above."}
                       </h3>
                       <p className="text-xs font-bold text-duo-dark">
                         Pronunciation: {resultData.score?.pronunciationScore ?? 0}% · Fluency:{" "}

@@ -105,7 +105,7 @@ def validate_exact_phrase(
         return {
             "phrase_matched": False,
             "validation_status": "wrong_language",
-            "validation_message": "Incorrect speech. Please speak the exact sentence shown above.",
+            "validation_message": "Incorrect speech detected. Please speak the exact phrase shown above.",
             "word_diff": [{"word": w, "status": "different"} for w in target_words],
             "extra_words": said_words,
             "strict_word_accuracy": 0.0,
@@ -117,7 +117,7 @@ def validate_exact_phrase(
         return {
             "phrase_matched": False,
             "validation_status": "wrong_language",
-            "validation_message": "Incorrect speech. Please speak the exact sentence shown above.",
+            "validation_message": "Incorrect speech detected. Please speak the exact phrase shown above.",
             "word_diff": word_diff,
             "extra_words": extra_words,
             "strict_word_accuracy": 0.0,
@@ -151,19 +151,19 @@ def validate_exact_phrase(
 
     if sorted(target_words) == sorted(said_words) and target_words != said_words:
         status = "wrong_order"
-        msg = "Incorrect speech. Please speak the exact sentence shown above."
+        msg = "Incorrect speech detected. Please speak the exact phrase shown above."
     elif extra_count > 0 and missing_count == 0 and different_count == 0:
         status = "extra_words"
-        msg = "Incorrect speech. Please speak the exact sentence shown above (avoid extra words)."
+        msg = "Incorrect speech detected. Please speak the exact phrase shown above."
     elif correct_count / max(1, expected_count) < 0.35:
         status = "wrong_language_or_phrase"
-        msg = "Incorrect speech. Please speak the exact sentence shown above."
+        msg = "Incorrect speech detected. Please speak the exact phrase shown above."
     elif missing_count > 0 and extra_count == 0 and different_count == 0:
         status = "incomplete"
-        msg = "Incorrect speech. Please speak the complete exact sentence shown above."
+        msg = "Incorrect speech detected. Please speak the exact phrase shown above."
     else:
         status = "wrong_words"
-        msg = "Incorrect speech. Please speak the exact sentence shown above."
+        msg = "Incorrect speech detected. Please speak the exact phrase shown above."
 
     return {
         "phrase_matched": False,
