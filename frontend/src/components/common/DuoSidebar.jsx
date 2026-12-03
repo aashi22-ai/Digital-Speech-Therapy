@@ -77,7 +77,8 @@ export default function DuoSidebar() {
     },
   ];
 
-  if (user?.isAdmin) {
+  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  if (user?.isAdmin === true && token !== "demo-session-token") {
     navItems.push({
       name: "ADMIN",
       path: "/admin",

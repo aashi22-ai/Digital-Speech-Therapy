@@ -137,7 +137,7 @@ export default function Login() {
       _id: "demo-user-1",
       name: "Speech Learner",
       email: "learner@duospeech.com",
-      isAdmin: true,
+      isAdmin: false,
     };
     navTimeoutRef.current = setTimeout(() => {
       login(demoUser, "demo-session-token");
